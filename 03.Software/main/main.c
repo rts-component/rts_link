@@ -13,7 +13,7 @@
 #include "esp_flash.h"
 #include "esp_system.h"
 
-void app_main(void)
+void xxapp_main(void)
 {
     printf("Hello world!\n");
 
