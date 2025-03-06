@@ -7,29 +7,22 @@
 
 #define SET_BITS(_m, _s, _v)            ((_v) ? (_m) | ((_s)) : (_m) & ~((_s)))
 
-static i2c_master_dev_handle_t dev_handle = NULL;
-
 esp_err_t pca9557_register_read(uint8_t reg_addr, uint8_t *data, size_t len)
 {
-    return i2c_master_transmit_receive(dev_handle, &reg_addr, 1, data, len, 1000);
+    return i2c_master_write_read_device(BSP_I2C_NUM, PCA9557_ADDR, &reg_addr, 1, data, len, 1000 / portTICK_PERIOD_MS);
 }
 
+// 给PCA9557的寄存器写值
 esp_err_t pca9557_register_write_byte(uint8_t reg_addr, uint8_t data)
 {
     uint8_t write_buf[2] = {reg_addr, data};
 
-    return i2c_master_transmit(dev_handle, write_buf, sizeof(write_buf), 1000);
+    return i2c_master_write_to_device(BSP_I2C_NUM, PCA9557_ADDR, write_buf, sizeof(write_buf), 1000 / portTICK_PERIOD_MS);
 }
 
 void pca9557_init(void)
 {
     driver_iic_init();
-
-    i2c_device_config_t i2c_dev_conf = {
-        .scl_speed_hz = BSP_I2C_FREQ_HZ,
-        .device_address = PCA9557_ADDR,
-    };
-    ESP_ERROR_CHECK(i2c_master_bus_add_device(tool_bus_handle, &i2c_dev_conf, &dev_handle));
 
     // 写入控制引脚默认值 DVP_PWDN=1  PA_EN = 0  LCD_CS = 1
     pca9557_register_write_byte(PCA9557_OUTPUT_PORT, 0x05);

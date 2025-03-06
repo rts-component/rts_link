@@ -15,6 +15,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lvgl_port.h"
 #include "driver_pca9557.h"
+#include "esp_lcd_touch_ft5x06.h"
 
 /* LCD size */
 #define EXAMPLE_LCD_H_RES            (320)
@@ -118,41 +119,32 @@ err:
     return ret;
 }
 
-//  static esp_err_t app_touch_init(void)
-//  {
-//      /* Initilize I2C */
-//      const i2c_config_t i2c_conf = {
-//          .mode = I2C_MODE_MASTER,
-//          .sda_io_num = EXAMPLE_TOUCH_I2C_SDA,
-//          .sda_pullup_en = GPIO_PULLUP_DISABLE,
-//          .scl_io_num = EXAMPLE_TOUCH_I2C_SCL,
-//          .scl_pullup_en = GPIO_PULLUP_DISABLE,
-//          .master.clk_speed = EXAMPLE_TOUCH_I2C_CLK_HZ
-//      };
-//      ESP_RETURN_ON_ERROR(i2c_param_config(EXAMPLE_TOUCH_I2C_NUM, &i2c_conf), TAG, "I2C configuration failed");
-//      ESP_RETURN_ON_ERROR(i2c_driver_install(EXAMPLE_TOUCH_I2C_NUM, i2c_conf.mode, 0, 0, 0), TAG, "I2C initialization failed");
+static esp_err_t app_touch_init(void)
+{
+    /* Initilize I2C */
+    driver_iic_init();
 
-//      /* Initialize touch HW */
-//      const esp_lcd_touch_config_t tp_cfg = {
-//          .x_max = EXAMPLE_LCD_H_RES,
-//          .y_max = EXAMPLE_LCD_V_RES,
-//          .rst_gpio_num = GPIO_NUM_NC, // Shared with LCD reset
-//          .int_gpio_num = EXAMPLE_TOUCH_GPIO_INT,
-//          .levels = {
-//              .reset = 0,
-//              .interrupt = 0,
-//          },
-//          .flags = {
-//              .swap_xy = 0,
-//              .mirror_x = 1,
-//              .mirror_y = 0,
-//          },
-//      };
-//      esp_lcd_panel_io_handle_t tp_io_handle = NULL;
-//      const esp_lcd_panel_io_i2c_config_t tp_io_config = ESP_LCD_TOUCH_IO_I2C_TT21100_CONFIG();
-//      ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_i2c((esp_lcd_i2c_bus_handle_t)EXAMPLE_TOUCH_I2C_NUM, &tp_io_config, &tp_io_handle), TAG, "");
-//      return esp_lcd_touch_new_i2c_tt21100(tp_io_handle, &tp_cfg, &touch_handle);
-//  }
+    /* Initialize touch HW */
+    const esp_lcd_touch_config_t tp_cfg = {
+        .x_max = EXAMPLE_LCD_V_RES,
+        .y_max = EXAMPLE_LCD_H_RES,
+        .rst_gpio_num = GPIO_NUM_NC, // Shared with LCD reset
+        .int_gpio_num = GPIO_NUM_NC,
+        .levels = {
+            .reset = 0,
+            .interrupt = 0,
+        },
+        .flags = {
+            .swap_xy = 1,
+            .mirror_x = 1,
+            .mirror_y = 0,
+        },
+    };
+    esp_lcd_panel_io_handle_t tp_io_handle = NULL;
+    const esp_lcd_panel_io_i2c_config_t tp_io_config = ESP_LCD_TOUCH_IO_I2C_FT5x06_CONFIG();
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_i2c((esp_lcd_i2c_bus_handle_t)BSP_I2C_NUM, &tp_io_config, &tp_io_handle), TAG, "");
+    return esp_lcd_touch_new_i2c_ft5x06(tp_io_handle, &tp_cfg, &touch_handle);
+}
 
 static esp_err_t app_lvgl_init(void)
 {
@@ -193,26 +185,13 @@ static esp_err_t app_lvgl_init(void)
     lvgl_disp = lvgl_port_add_disp(&disp_cfg);
 
     /* Add touch input (for selected screen) */
-    // const lvgl_port_touch_cfg_t touch_cfg = {
-    //     .disp = lvgl_disp,
-    //     .handle = touch_handle,
-    // };
-    // lvgl_touch_indev = lvgl_port_add_touch(&touch_cfg);
+    const lvgl_port_touch_cfg_t touch_cfg = {
+        .disp = lvgl_disp,
+        .handle = touch_handle,
+    };
+    lvgl_touch_indev = lvgl_port_add_touch(&touch_cfg);
 
     return ESP_OK;
-}
-
-static void _app_button_cb(lv_event_t *e)
-{
-    lv_disp_rotation_t rotation = lv_disp_get_rotation(lvgl_disp);
-    rotation++;
-    if(rotation > LV_DISPLAY_ROTATION_270)
-    {
-        rotation = LV_DISPLAY_ROTATION_0;
-    }
-
-    /* LCD HW rotation */
-    lv_disp_set_rotation(lvgl_disp, rotation);
 }
 
 #include "lv_demos.h"
@@ -223,7 +202,7 @@ void lvgl_helper(void)
     ESP_ERROR_CHECK(app_lcd_init());
 
     /* Touch initialization */
-    // ESP_ERROR_CHECK(app_touch_init());
+    ESP_ERROR_CHECK(app_touch_init());
 
     /* LVGL initialization */
     ESP_ERROR_CHECK(app_lvgl_init());
@@ -231,8 +210,9 @@ void lvgl_helper(void)
     /* Show LVGL objects */
     lvgl_port_lock(0);
 
-    lv_demo_stress();
-    // lv_demo_benchmark();
+    lv_demo_widgets();
+    // lv_demo_stress();
+    //  lv_demo_benchmark();
 
     lvgl_port_unlock();
 }
