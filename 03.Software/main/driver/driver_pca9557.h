@@ -4,12 +4,11 @@
 
 #define PCA9557_ADDR  0x19
 
-#define LCD_CS_GPIO   BIT(0) // PCA9557_GPIO_NUM_1
-#define PA_EN_GPIO    BIT(1) // PCA9557_GPIO_NUM_2
-#define DVP_PWDN_GPIO BIT(2) // PCA9557_GPIO_NUM_3
+#define LCD_CS_GPIO   BIT(0) // PCA9557_IO0
+#define PA_EN_GPIO    BIT(1) // PCA9557_IO1
+#define DVP_PWDN_GPIO BIT(2) // PCA9557_IO2
 
 void pca9557_init(void);
-
-void lcd_cs(uint8_t level);
+esp_err_t pca9557_set_output_state(uint8_t gpio_bit, uint8_t level);
 
 #endif

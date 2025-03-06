@@ -14,10 +14,7 @@
 #include "esp_lcd_panel_vendor.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lvgl_port.h"
-
 #include "driver_pca9557.h"
-
-// #include "esp_lcd_touch_tt21100.h"
 
 /* LCD size */
 #define EXAMPLE_LCD_H_RES            (320)
@@ -42,19 +39,7 @@
 #define EXAMPLE_LCD_GPIO_CS          (GPIO_NUM_NC)
 #define EXAMPLE_LCD_GPIO_BL          (GPIO_NUM_42)
 
-/* Touch settings */
-//#define EXAMPLE_TOUCH_I2C_NUM        (0)
-//#define EXAMPLE_TOUCH_I2C_CLK_HZ     (400000)
-
-/* LCD touch pins */
-// #define EXAMPLE_TOUCH_I2C_SCL        (GPIO_NUM_18)
-// #define EXAMPLE_TOUCH_I2C_SDA        (GPIO_NUM_8)
-// #define EXAMPLE_TOUCH_GPIO_INT       (GPIO_NUM_3)
-
 static const char *TAG = "lvgl_helper";
-
-// LVGL image declare
-LV_IMG_DECLARE(esp_logo)
 
 /* LCD IO and panel */
 static esp_lcd_panel_io_handle_t lcd_io = NULL;
@@ -108,12 +93,11 @@ static esp_err_t app_lcd_init(void)
     ESP_GOTO_ON_ERROR(esp_lcd_new_panel_st7789(lcd_io, &panel_config, &lcd_panel), err, TAG, "New panel failed");
 
     esp_lcd_panel_reset(lcd_panel);
-    lcd_cs(0);
+    pca9557_set_output_state(LCD_CS_GPIO, 0);
     esp_lcd_panel_init(lcd_panel);
-    //esp_lcd_panel_mirror(lcd_panel, true, true);
-    esp_lcd_panel_invert_color(lcd_panel, true); // 颜色反转
-    esp_lcd_panel_swap_xy(lcd_panel, true);  // 显示翻转 
-    esp_lcd_panel_mirror(lcd_panel, true, false); // 镜像
+    esp_lcd_panel_invert_color(lcd_panel, true);
+    esp_lcd_panel_swap_xy(lcd_panel, true);
+    esp_lcd_panel_mirror(lcd_panel, true, false);
     esp_lcd_panel_disp_on_off(lcd_panel, true);
 
     /* LCD backlight on */
@@ -175,7 +159,7 @@ static esp_err_t app_lvgl_init(void)
     /* Initialize LVGL */
     const lvgl_port_cfg_t lvgl_cfg = {
         .task_priority = 4,       /* LVGL task priority */
-        .task_stack = 20*1024,       /* LVGL task stack size */
+        .task_stack = 20 * 1024,  /* LVGL task stack size */
         .task_affinity = -1,      /* LVGL task pinned to core (-1 is no affinity) */
         .task_max_sleep_ms = 500, /* Maximum sleep in LVGL task */
         .timer_period_ms = 5      /* LVGL timer tick period in ms */
@@ -232,49 +216,9 @@ static void _app_button_cb(lv_event_t *e)
 }
 
 #include "lv_demos.h"
-static void app_main_display(void)
+
+void lvgl_helper(void)
 {
-    lv_obj_t *scr = lv_scr_act();
-
-    /* Task lock */
-    lvgl_port_lock(0);
-
-    /* Your LVGL objects code here .... */
-
-    /* Create image */
-    //  lv_obj_t *img_logo = lv_img_create(scr);
-    //  lv_img_set_src(img_logo, &esp_logo);
-    //  lv_obj_align(img_logo, LV_ALIGN_TOP_MID, 0, 20);
-
-    /* Label */
-//     lv_obj_t *label = lv_label_create(scr);
-//     lv_obj_set_width(label, EXAMPLE_LCD_H_RES);
-//     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-// #if LVGL_VERSION_MAJOR == 8
-//     lv_label_set_recolor(label, true);
-//     lv_label_set_text(label, "#FF0000 " LV_SYMBOL_BELL " Hello world Espressif and LVGL " LV_SYMBOL_BELL "#\n#FF9400 " LV_SYMBOL_WARNING " For simplier initialization, use BSP " LV_SYMBOL_WARNING " #");
-// #else
-//     lv_label_set_text(label, LV_SYMBOL_BELL " Hello world Espressif and LVGL " LV_SYMBOL_BELL "\n " LV_SYMBOL_WARNING " For simplier initialization, use BSP " LV_SYMBOL_WARNING);
-// #endif
-//     lv_obj_align(label, LV_ALIGN_CENTER, 0, 20);
-
-//     /* Button */
-//     lv_obj_t *btn = lv_btn_create(scr);
-//     label = lv_label_create(btn);
-//     lv_label_set_text_static(label, "Rotate screen");
-//     lv_obj_align(btn, LV_ALIGN_BOTTOM_MID, 0, -30);
-//     lv_obj_add_event_cb(btn, _app_button_cb, LV_EVENT_CLICKED, NULL);
-
-    lv_demo_stress();
-    //lv_demo_benchmark();
-    /* Task unlock */
-    lvgl_port_unlock();
-}
-
-void app_main(void)
-{
-    pca9557_init();
-
     /* LCD HW initialization */
     ESP_ERROR_CHECK(app_lcd_init());
 
@@ -285,5 +229,10 @@ void app_main(void)
     ESP_ERROR_CHECK(app_lvgl_init());
 
     /* Show LVGL objects */
-    app_main_display();
+    lvgl_port_lock(0);
+
+    lv_demo_stress();
+    // lv_demo_benchmark();
+
+    lvgl_port_unlock();
 }

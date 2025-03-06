@@ -4,7 +4,7 @@
 #include "driver/gpio.h"
 
 #define BSP_I2C_NUM     (0)
-#define BSP_I2C_FREQ_HZ 100000
+#define BSP_I2C_FREQ_HZ (400 * 1000)
 #define BSP_I2C_SDA     (GPIO_NUM_1)
 #define BSP_I2C_SCL     (GPIO_NUM_2)
 
