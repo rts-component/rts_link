@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include "lvgl_helper.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_check.h"
@@ -16,6 +17,7 @@
 #include "esp_lvgl_port.h"
 #include "driver_pca9557.h"
 #include "esp_lcd_touch_ft5x06.h"
+#include "ui.h"
 
 /* LCD size */
 #define EXAMPLE_LCD_H_RES            (320)
@@ -210,9 +212,19 @@ void lvgl_helper(void)
     /* Show LVGL objects */
     lvgl_port_lock(0);
 
-    lv_demo_widgets();
-    // lv_demo_stress();
-    //  lv_demo_benchmark();
+    ui_init();
 
     lvgl_port_unlock();
+}
+
+void lvgl_helper_eez_task(void *pvParameters)
+{
+
+    while(1)
+    {
+        lvgl_port_lock(0);
+        ui_tick();
+        lvgl_port_unlock();
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
 }

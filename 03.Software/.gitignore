@@ -1,3 +1,4 @@
+#ESP32
 build/
 sdkconfig.old
 dependencies.lock
@@ -5,3 +6,6 @@ dependencies.lock
 #vscode
 .devcontainer
 .vscode
+
+#eez
+*.eez-project-ui-state
