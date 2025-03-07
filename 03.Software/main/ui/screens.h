@@ -8,18 +8,28 @@ extern "C" {
 #endif
 
 typedef struct _objects_t {
+    lv_obj_t *logo;
     lv_obj_t *main;
+    lv_obj_t *obj0;
 } objects_t;
 
 extern objects_t objects;
 
 enum ScreensEnum {
-    SCREEN_ID_MAIN = 1,
+    SCREEN_ID_LOGO = 1,
+    SCREEN_ID_MAIN = 2,
 };
 
+void create_screen_logo();
+void delete_screen_logo();
+void tick_screen_logo();
+
 void create_screen_main();
+void delete_screen_main();
 void tick_screen_main();
 
+void create_screen_by_id(enum ScreensEnum screenId);
+void delete_screen_by_id(enum ScreensEnum screenId);
 void tick_screen_by_id(enum ScreensEnum screenId);
 void tick_screen(int screen_index);
 

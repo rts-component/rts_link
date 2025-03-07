@@ -8,13 +8,70 @@
 #include "styles.h"
 #include "ui.h"
 
+#include "actions.h"
+
+void action_load_gif(lv_event_t *e) {
+    lv_obj_t *obj = lv_event_get_target(e);
+    lv_obj_t *gif_obj = lv_gif_create(obj);
+    lv_gif_set_src(gif_obj, &img_stick_man_fight2);
+    lv_obj_set_style_align(gif_obj, LV_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+}
+
 #include <string.h>
 
 objects_t objects;
 lv_obj_t *tick_value_change_obj;
 
-void create_screen_main() {
+static void event_handler_cb_logo_logo(lv_event_t *e) {
+    lv_event_code_t event = lv_event_get_code(e);
+    void *flowState = lv_event_get_user_data(e);
+    
+    if (event == LV_EVENT_SCREEN_LOADED) {
+        e->user_data = (void *)0;
+        action_load_gif(e);
+    }
+    if (event == LV_EVENT_PRESSED) {
+        e->user_data = (void *)0;
+        flowPropagateValueLVGLEvent(flowState, 1, 1, e);
+    }
+}
+
+static void event_handler_cb_main_obj0(lv_event_t *e) {
+    lv_event_code_t event = lv_event_get_code(e);
+    void *flowState = lv_event_get_user_data(e);
+    
+    if (event == LV_EVENT_PRESSED) {
+        e->user_data = (void *)0;
+        flowPropagateValueLVGLEvent(flowState, 0, 0, e);
+    }
+}
+
+void create_screen_logo() {
     void *flowState = getFlowState(0, 0);
+    lv_obj_t *obj = lv_obj_create(0);
+    objects.logo = obj;
+    lv_obj_set_pos(obj, 0, 0);
+    lv_obj_set_size(obj, 320, 240);
+    lv_obj_add_event_cb(obj, event_handler_cb_logo_logo, LV_EVENT_ALL, flowState);
+    lv_obj_set_style_bg_color(obj, lv_color_hex(0xffffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
+    
+    eez_flow_delete_screen_on_unload(SCREEN_ID_LOGO - 1);
+    
+    tick_screen_logo();
+}
+
+void delete_screen_logo() {
+    lv_obj_delete(objects.logo);
+    objects.logo = 0;
+    deletePageFlowState(0);
+}
+
+void tick_screen_logo() {
+    void *flowState = getFlowState(0, 0);
+}
+
+void create_screen_main() {
+    void *flowState = getFlowState(0, 1);
     lv_obj_t *obj = lv_obj_create(0);
     objects.main = obj;
     lv_obj_set_pos(obj, 0, 0);
@@ -23,8 +80,10 @@ void create_screen_main() {
         lv_obj_t *parent_obj = obj;
         {
             lv_obj_t *obj = lv_btn_create(parent_obj);
+            objects.obj0 = obj;
             lv_obj_set_pos(obj, 100, 95);
             lv_obj_set_size(obj, 100, 50);
+            lv_obj_add_event_cb(obj, event_handler_cb_main_obj0, LV_EVENT_ALL, flowState);
             {
                 lv_obj_t *parent_obj = obj;
                 {
@@ -38,20 +97,54 @@ void create_screen_main() {
         }
     }
     
+    eez_flow_delete_screen_on_unload(SCREEN_ID_MAIN - 1);
+    
     tick_screen_main();
 }
 
+void delete_screen_main() {
+    lv_obj_delete(objects.main);
+    objects.main = 0;
+    objects.obj0 = 0;
+    deletePageFlowState(1);
+}
+
 void tick_screen_main() {
-    void *flowState = getFlowState(0, 0);
+    void *flowState = getFlowState(0, 1);
 }
 
 
-static const char *screen_names[] = { "main" };
-static const char *object_names[] = { "main" };
+static const char *screen_names[] = { "logo", "main" };
+static const char *object_names[] = { "logo", "main", "obj0" };
 
+
+typedef void (*create_screen_func_t)();
+create_screen_func_t create_screen_funcs[] = {
+    create_screen_logo,
+    create_screen_main,
+};
+void create_screen(int screen_index) {
+    create_screen_funcs[screen_index]();
+}
+void create_screen_by_id(enum ScreensEnum screenId) {
+    create_screen_funcs[screenId - 1]();
+}
+
+typedef void (*delete_screen_func_t)();
+delete_screen_func_t delete_screen_funcs[] = {
+    delete_screen_logo,
+    delete_screen_main,
+};
+void delete_screen(int screen_index) {
+    delete_screen_funcs[screen_index]();
+}
+void delete_screen_by_id(enum ScreensEnum screenId) {
+    delete_screen_funcs[screenId - 1]();
+}
 
 typedef void (*tick_screen_func_t)();
 tick_screen_func_t tick_screen_funcs[] = {
+    tick_screen_logo,
     tick_screen_main,
 };
 void tick_screen(int screen_index) {
@@ -65,9 +158,12 @@ void create_screens() {
     eez_flow_init_screen_names(screen_names, sizeof(screen_names) / sizeof(const char *));
     eez_flow_init_object_names(object_names, sizeof(object_names) / sizeof(const char *));
     
+    eez_flow_set_create_screen_func(create_screen);
+    eez_flow_set_delete_screen_func(delete_screen);
+    
     lv_disp_t *dispp = lv_disp_get_default();
     lv_theme_t *theme = lv_theme_default_init(dispp, lv_palette_main(LV_PALETTE_BLUE), lv_palette_main(LV_PALETTE_RED), true, LV_FONT_DEFAULT);
     lv_disp_set_theme(dispp, theme);
     
-    create_screen_main();
+    create_screen_logo();
 }
