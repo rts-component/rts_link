@@ -6,6 +6,7 @@
 #define TASK_LVGL_EEZ_STACK_SIZE (8 * 1024)
 #define TASK_LVGL_EEZ_PRIO       (10)
 
+
 void app_main(void)
 {
     driver_iic_init();

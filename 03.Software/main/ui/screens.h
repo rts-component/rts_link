@@ -10,11 +10,16 @@ extern "C" {
 typedef struct _objects_t {
     lv_obj_t *logo;
     lv_obj_t *main;
+    lv_obj_t *explorer;
+    lv_obj_t *usb_disk;
     lv_obj_t *obj0;
     lv_obj_t *obj1;
     lv_obj_t *obj2;
     lv_obj_t *obj3;
     lv_obj_t *obj4;
+    lv_obj_t *obj5;
+    lv_obj_t *obj6;
+    lv_obj_t *obj7;
 } objects_t;
 
 extern objects_t objects;
@@ -22,6 +27,8 @@ extern objects_t objects;
 enum ScreensEnum {
     SCREEN_ID_LOGO = 1,
     SCREEN_ID_MAIN = 2,
+    SCREEN_ID_EXPLORER = 3,
+    SCREEN_ID_USB_DISK = 4,
 };
 
 void create_screen_logo();
@@ -31,6 +38,14 @@ void tick_screen_logo();
 void create_screen_main();
 void delete_screen_main();
 void tick_screen_main();
+
+void create_screen_explorer();
+void delete_screen_explorer();
+void tick_screen_explorer();
+
+void create_screen_usb_disk();
+void delete_screen_usb_disk();
+void tick_screen_usb_disk();
 
 void create_screen_by_id(enum ScreensEnum screenId);
 void delete_screen_by_id(enum ScreensEnum screenId);

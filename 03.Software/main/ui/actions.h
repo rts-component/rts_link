@@ -8,6 +8,9 @@ extern "C" {
 #endif
 
 extern void action_load_gif(lv_event_t * e);
+extern void action_usb_disk_loaded(lv_event_t * e);
+extern void action_usb_disk_unloaded(lv_event_t * e);
+extern void action_usb_disk_pressed(lv_event_t * e);
 
 
 #ifdef __cplusplus

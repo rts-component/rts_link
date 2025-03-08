@@ -15,6 +15,12 @@ extern const lv_img_dsc_t img_folder_64x64;
 extern const lv_img_dsc_t img_info_64x64;
 extern const lv_img_dsc_t img_usb_disk_64x64;
 extern const lv_img_dsc_t img_wifi;
+extern const lv_img_dsc_t img_music_64x64;
+extern const lv_img_dsc_t img_camera_64x64;
+extern const lv_img_dsc_t img_computer_96x96;
+extern const lv_img_dsc_t img_file_64x64;
+extern const lv_img_dsc_t img_sdcard_96x96;
+extern const lv_img_dsc_t img_file_transfer_320x240;
 
 #ifndef EXT_IMG_DESC_T
 #define EXT_IMG_DESC_T
@@ -24,7 +30,7 @@ typedef struct _ext_img_desc_t {
 } ext_img_desc_t;
 #endif
 
-extern const ext_img_desc_t images[8];
+extern const ext_img_desc_t images[14];
 
 
 #ifdef __cplusplus
