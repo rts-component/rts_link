@@ -9,6 +9,12 @@ extern "C" {
 
 extern const lv_img_dsc_t img_stick_man_fight;
 extern const lv_img_dsc_t img_stick_man_fight2;
+extern const lv_img_dsc_t img_background;
+extern const lv_img_dsc_t img_chip_64x64;
+extern const lv_img_dsc_t img_folder_64x64;
+extern const lv_img_dsc_t img_info_64x64;
+extern const lv_img_dsc_t img_usb_disk_64x64;
+extern const lv_img_dsc_t img_wifi;
 
 #ifndef EXT_IMG_DESC_T
 #define EXT_IMG_DESC_T
@@ -18,7 +24,7 @@ typedef struct _ext_img_desc_t {
 } ext_img_desc_t;
 #endif
 
-extern const ext_img_desc_t images[2];
+extern const ext_img_desc_t images[8];
 
 
 #ifdef __cplusplus
