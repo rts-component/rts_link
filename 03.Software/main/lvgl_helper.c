@@ -217,21 +217,12 @@ void lvgl_helper(void)
     lvgl_port_unlock();
 }
 
-#include "screens.h"
-#include "eez-flow.h"
-
-extern bool usb_disk_exit ;
 void lvgl_helper_eez_task(void *pvParameters)
 {
 
     while(1)
     {
         lvgl_port_lock(0);
-        // if(usb_disk_exit == true)
-        // {
-        //     eez_flow_set_screen(SCREEN_ID_MAIN,LV_SCR_LOAD_ANIM_NONE,0,0);
-        //     usb_disk_exit = false;
-        // }
         ui_tick();
         lvgl_port_unlock();
         vTaskDelay(pdMS_TO_TICKS(10));

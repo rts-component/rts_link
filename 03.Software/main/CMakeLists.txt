@@ -12,7 +12,6 @@ idf_component_register(
     ${SRC_UI}
     "lvgl_helper.c" 
     "main.c"
-    "tusb_msc.c"
     "eez_actions.c"
     "eez_vars.c"
     INCLUDE_DIRS 
