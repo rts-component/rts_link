@@ -1,6 +1,8 @@
 #include "file_explorer.h"
 #include "lvgl.h"
 #include "esp_log.h"
+#include "eez-flow.h"
+#include "screens.h"
 
 static const char *TAG = "file_explorer";
 
@@ -19,6 +21,10 @@ static void file_explorer_event_handler(lv_event_t *e)
         const char *cur_path = lv_file_explorer_get_current_path(obj);
         const char *sel_fn = lv_file_explorer_get_selected_file_name(obj);
         ESP_LOGI(TAG, "%s%s", cur_path, sel_fn);
+        if((lv_strcmp(sel_fn, "..") == 0) && (lv_strcmp(cur_path, "A:") == 0))
+        {
+            eez_flow_set_screen(SCREEN_ID_MAIN, LV_SCR_LOAD_ANIM_NONE, 0, 0);
+        }
     }
 }
 
