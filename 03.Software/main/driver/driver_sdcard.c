@@ -51,6 +51,7 @@ storage_init_sdmmc(sdmmc_card_t **card)
     // For setting a specific frequency, use host.max_freq_khz (range 400kHz - 40MHz for SDMMC)
     // Example: for fixed frequency of 10MHz, use host.max_freq_khz = 10000;
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    host.max_freq_khz = SDMMC_FREQ_HIGHSPEED; // 40MHz
 
     // For SoCs where the SD power can be supplied both via an internal or external (e.g. on-board LDO) power supply.
     // When using specific IO pins (which can be used for ultra high-speed SDMMC) to connect to the SD card
@@ -184,6 +185,7 @@ void driver_sdcard_init(void)
 
     is_inited = true;
 
+    /*
     // test: List all the files in this directory
     ESP_LOGI(TAG, "\nls command output:");
     struct dirent *d;
@@ -207,4 +209,5 @@ void driver_sdcard_init(void)
     {
         printf("%s\n", d->d_name);
     }
+        */
 }
