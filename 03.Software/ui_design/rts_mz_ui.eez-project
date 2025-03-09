@@ -152,6 +152,15 @@
       "userProperties": [],
       "name": "usb_disk_pressed",
       "implementationType": "native"
+    },
+    {
+      "objID": "a7834e4a-869c-446e-8403-b0885aff7471",
+      "components": [],
+      "connectionLines": [],
+      "localVariables": [],
+      "userProperties": [],
+      "name": "explorer_loaded",
+      "implementationType": "native"
     }
   ],
   "userPages": [
@@ -451,7 +460,15 @@
                 "childStyles": []
               },
               "timeline": [],
-              "eventHandlers": [],
+              "eventHandlers": [
+                {
+                  "objID": "d0fbc90e-8e55-4bb4-e89a-bbf6e2963fbf",
+                  "eventName": "PRESSED",
+                  "handlerType": "flow",
+                  "action": "load_gif",
+                  "userData": 0
+                }
+              ],
               "leftUnit": "px",
               "topUnit": "px",
               "widthUnit": "content",
@@ -1382,6 +1399,32 @@
               "useStackType": "literal"
             }
           ]
+        },
+        {
+          "objID": "bc526c7c-e444-4989-f258-b5b8bb600d79",
+          "type": "LVGLActionComponent",
+          "left": 428,
+          "top": -46,
+          "width": 280,
+          "height": 53,
+          "customInputs": [],
+          "customOutputs": [],
+          "actions": [
+            {
+              "objID": "20fe0c2a-f98e-4653-8494-077575c4be74",
+              "action": "changeScreen",
+              "screen": "explorer",
+              "screenType": "literal",
+              "fadeMode": "NONE",
+              "fadeModeType": "literal",
+              "speed": 0,
+              "speedType": "literal",
+              "delay": 0,
+              "delayType": "literal",
+              "useStack": true,
+              "useStackType": "literal"
+            }
+          ]
         }
       ],
       "connectionLines": [
@@ -1390,6 +1433,13 @@
           "source": "605381d1-5015-4933-a273-2815c159add4",
           "output": "PRESSED",
           "target": "f583964e-a6ae-4e0e-acae-59fbe143bd11",
+          "input": "@seqin"
+        },
+        {
+          "objID": "97cfaeb4-1487-42e3-e09a-b655cbf7890c",
+          "source": "9fd90a5e-e7b8-4d02-e71e-48c2f60954b1",
+          "output": "PRESSED",
+          "target": "bc526c7c-e444-4989-f258-b5b8bb600d79",
           "input": "@seqin"
         }
       ],
@@ -1423,52 +1473,20 @@
             "childStyles": []
           },
           "timeline": [],
-          "eventHandlers": [],
+          "eventHandlers": [
+            {
+              "objID": "c7a4b4b7-52a7-4a82-de31-d16c2ccc7427",
+              "eventName": "SCREEN_LOADED",
+              "handlerType": "action",
+              "action": "explorer_loaded",
+              "userData": 0
+            }
+          ],
           "leftUnit": "px",
           "topUnit": "px",
           "widthUnit": "px",
           "heightUnit": "px",
-          "children": [
-            {
-              "objID": "09b9b905-6afb-43bb-94d1-69767b7acec5",
-              "type": "LVGLListWidget",
-              "left": 70,
-              "top": 34,
-              "width": 180,
-              "height": 100,
-              "customInputs": [],
-              "customOutputs": [],
-              "style": {
-                "objID": "85bfb7c1-46cc-4f2b-aa11-9f2e2fcec644",
-                "useStyle": "default",
-                "conditionalStyles": [],
-                "childStyles": []
-              },
-              "timeline": [],
-              "eventHandlers": [],
-              "leftUnit": "px",
-              "topUnit": "px",
-              "widthUnit": "px",
-              "heightUnit": "px",
-              "children": [],
-              "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
-              "hiddenFlagType": "literal",
-              "clickableFlag": true,
-              "clickableFlagType": "literal",
-              "flagScrollbarMode": "",
-              "flagScrollDirection": "",
-              "scrollSnapX": "",
-              "scrollSnapY": "",
-              "checkedStateType": "literal",
-              "disabledStateType": "literal",
-              "states": "",
-              "localStyles": {
-                "objID": "456dce75-f4e2-4894-ff8e-13bb566ebba1"
-              },
-              "group": "",
-              "groupIndex": 0
-            }
-          ],
+          "children": [],
           "widgetFlags": "CLICKABLE|PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER",
           "hiddenFlagType": "literal",
           "clickableFlag": true,

@@ -19,7 +19,7 @@
 
 static const char *TAG = "driver_sdcard";
 
-#define BASE_PATH "/sd" // base path to mount the partition
+#define BASE_PATH "/data" // base path to mount the partition
 static bool is_inited = false;
 
 #ifdef CONFIG_EXAMPLE_STORAGE_MEDIA_SPIFLASH
@@ -185,7 +185,7 @@ void driver_sdcard_init(void)
 
     is_inited = true;
 
-    /*
+    
     // test: List all the files in this directory
     ESP_LOGI(TAG, "\nls command output:");
     struct dirent *d;
@@ -209,5 +209,5 @@ void driver_sdcard_init(void)
     {
         printf("%s\n", d->d_name);
     }
-        */
+        
 }

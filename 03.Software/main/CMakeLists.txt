@@ -14,6 +14,7 @@ idf_component_register(
     "main.c"
     "eez_actions.c"
     "eez_vars.c"
+    "file_explorer.c"
     INCLUDE_DIRS 
     "."
     "driver"
