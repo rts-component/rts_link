@@ -108,6 +108,7 @@ void driver_usb_sdcard_init(void (*status_cb)(bool status))
 void driver_usb_sdcard_uninit(void)
 {
     _status_cb = NULL;
+    tinyusb_msc_storage_mount(NULL);
     tinyusb_msc_unregister_callback(TINYUSB_MSC_EVENT_MOUNT_CHANGED);
     tinyusb_driver_uninstall();
     ESP_LOGI(TAG, "driver_usb_sdcard_uninit done");
