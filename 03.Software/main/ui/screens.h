@@ -12,6 +12,7 @@ typedef struct _objects_t {
     lv_obj_t *main;
     lv_obj_t *explorer;
     lv_obj_t *usb_disk;
+    lv_obj_t *burner;
     lv_obj_t *obj0;
     lv_obj_t *obj1;
     lv_obj_t *obj2;
@@ -21,6 +22,10 @@ typedef struct _objects_t {
     lv_obj_t *obj6;
     lv_obj_t *obj7;
     lv_obj_t *obj8;
+    lv_obj_t *obj9;
+    lv_obj_t *obj10;
+    lv_obj_t *obj11;
+    lv_obj_t *obj12;
 } objects_t;
 
 extern objects_t objects;
@@ -30,6 +35,7 @@ enum ScreensEnum {
     SCREEN_ID_MAIN = 2,
     SCREEN_ID_EXPLORER = 3,
     SCREEN_ID_USB_DISK = 4,
+    SCREEN_ID_BURNER = 5,
 };
 
 void create_screen_logo();
@@ -47,6 +53,10 @@ void tick_screen_explorer();
 void create_screen_usb_disk();
 void delete_screen_usb_disk();
 void tick_screen_usb_disk();
+
+void create_screen_burner();
+void delete_screen_burner();
+void tick_screen_burner();
 
 void create_screen_by_id(enum ScreensEnum screenId);
 void delete_screen_by_id(enum ScreensEnum screenId);
