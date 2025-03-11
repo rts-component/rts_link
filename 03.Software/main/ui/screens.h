@@ -26,6 +26,11 @@ typedef struct _objects_t {
     lv_obj_t *obj10;
     lv_obj_t *obj11;
     lv_obj_t *obj12;
+    lv_obj_t *flm_file_name;
+    lv_obj_t *hex_file_name;
+    lv_obj_t *hex_check_sum;
+    lv_obj_t *success_count;
+    lv_obj_t *burner_status;
 } objects_t;
 
 extern objects_t objects;

@@ -12,6 +12,9 @@ extern void action_usb_disk_loaded(lv_event_t * e);
 extern void action_usb_disk_unloaded(lv_event_t * e);
 extern void action_usb_disk_pressed(lv_event_t * e);
 extern void action_explorer_loaded(lv_event_t * e);
+extern void action_ui_burner_loaded(lv_event_t * e);
+extern void action_ui_burner_btn_start(lv_event_t * e);
+extern void action_ui_burner_unloaded(lv_event_t * e);
 
 
 #ifdef __cplusplus

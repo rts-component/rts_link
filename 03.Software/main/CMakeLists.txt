@@ -15,10 +15,13 @@ idf_component_register(
     "eez_actions.c"
     "eez_vars.c"
     "file_explorer.c"
+    "burner.c"
+    "program_tool.c"
     INCLUDE_DIRS 
     "."
     "driver"
     "ui"
+    REQUIRES cmsis-dap rts_elf rts_libihex
     PRIV_REQUIRES "${priv_requires}"
     PRIV_REQUIRES spi_flash
     )

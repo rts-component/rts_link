@@ -1,6 +1,6 @@
 #include "images.h"
 
-const ext_img_desc_t images[14] = {
+const ext_img_desc_t images[15] = {
     { "StickManFight", &img_stick_man_fight },
     { "StickMan Fight2", &img_stick_man_fight2 },
     { "background", &img_background },
@@ -15,4 +15,5 @@ const ext_img_desc_t images[14] = {
     { "file_64x64", &img_file_64x64 },
     { "sdcard_96x96", &img_sdcard_96x96 },
     { "FileTransfer_320x240", &img_file_transfer_320x240 },
+    { "return_32x32", &img_return_32x32 },
 };
