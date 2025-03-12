@@ -78,6 +78,7 @@ void action_ui_burner_loaded(lv_event_t *e)
             is_hex_loaded_success = true;
             lv_label_set_text(objects.hex_file_name, prog->get_hex_file_name(prog));
             lv_label_set_text_fmt(objects.hex_check_sum, "0x%04X", prog->get_hex_file_checksum(prog));
+            lv_label_set_text_fmt(objects.hex_md5, "%s", prog->get_hex_md5(prog));
         }
         else
         {

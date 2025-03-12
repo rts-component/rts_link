@@ -29,6 +29,7 @@ typedef struct _objects_t {
     lv_obj_t *flm_file_name;
     lv_obj_t *hex_file_name;
     lv_obj_t *hex_check_sum;
+    lv_obj_t *hex_md5;
     lv_obj_t *success_count;
     lv_obj_t *burner_status;
 } objects_t;

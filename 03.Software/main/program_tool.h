@@ -35,6 +35,7 @@ extern "C"
         prog_tool_err_t (*find_and_load_hex_file)(void const *handle);
         char *(*get_hex_file_name)(void const *handle);
         uint16_t (*get_hex_file_checksum)(void const *handle);
+        char *(*get_hex_md5)(void const *handle);
         prog_tool_err_t (*start_download)(void const *handle);
     } prog_tool_api_t;
 

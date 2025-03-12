@@ -124,7 +124,7 @@ static void event_handler_cb_burner_obj4(lv_event_t *e) {
     
     if (event == LV_EVENT_PRESSED) {
         e->user_data = (void *)0;
-        flowPropagateValueLVGLEvent(flowState, 19, 0, e);
+        flowPropagateValueLVGLEvent(flowState, 22, 0, e);
     }
 }
 
@@ -657,6 +657,38 @@ void create_screen_burner() {
                             lv_obj_t *obj = lv_label_create(parent_obj);
                             lv_obj_set_pos(obj, 56, 36);
                             lv_obj_set_size(obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+                            lv_label_set_text(obj, "MD5: ");
+                        }
+                        {
+                            // hex_md5
+                            lv_obj_t *obj = lv_label_create(parent_obj);
+                            objects.hex_md5 = obj;
+                            lv_obj_set_pos(obj, 97, 28);
+                            lv_obj_set_size(obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+                            lv_label_set_long_mode(obj, LV_LABEL_LONG_SCROLL);
+                            lv_label_set_text(obj, "NA");
+                            lv_obj_set_style_text_font(obj, &lv_font_montserrat_12, LV_PART_MAIN | LV_STATE_DEFAULT);
+                        }
+                    }
+                }
+                {
+                    lv_obj_t *obj = lv_obj_create(parent_obj);
+                    lv_obj_set_pos(obj, 36, 13);
+                    lv_obj_set_size(obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+                    lv_obj_set_style_pad_left(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+                    lv_obj_set_style_pad_top(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+                    lv_obj_set_style_pad_right(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+                    lv_obj_set_style_pad_bottom(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+                    lv_obj_set_style_bg_opa(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+                    lv_obj_set_style_border_width(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+                    lv_obj_set_style_radius(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+                    lv_obj_set_style_layout(obj, LV_LAYOUT_FLEX, LV_PART_MAIN | LV_STATE_DEFAULT);
+                    {
+                        lv_obj_t *parent_obj = obj;
+                        {
+                            lv_obj_t *obj = lv_label_create(parent_obj);
+                            lv_obj_set_pos(obj, 56, 36);
+                            lv_obj_set_size(obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
                             lv_label_set_text(obj, "Success: ");
                         }
                         {
@@ -674,7 +706,7 @@ void create_screen_burner() {
         }
         {
             lv_obj_t *obj = lv_label_create(parent_obj);
-            lv_obj_set_pos(obj, 34, 122);
+            lv_obj_set_pos(obj, 34, 134);
             lv_obj_set_size(obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
             lv_label_set_text(obj, "Status:");
             lv_obj_set_style_text_font(obj, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -683,9 +715,9 @@ void create_screen_burner() {
             // burner_status
             lv_obj_t *obj = lv_label_create(parent_obj);
             objects.burner_status = obj;
-            lv_obj_set_pos(obj, 5, 144);
-            lv_obj_set_size(obj, 140, 40);
-            lv_label_set_text(obj, "Working");
+            lv_obj_set_pos(obj, 5, 157);
+            lv_obj_set_size(obj, 140, LV_SIZE_CONTENT);
+            lv_label_set_text(obj, "Success");
             lv_obj_set_style_text_font(obj, &lv_font_montserrat_30, LV_PART_MAIN | LV_STATE_DEFAULT);
             lv_obj_set_style_bg_color(obj, lv_color_hex(0xff00ff00), LV_PART_MAIN | LV_STATE_DEFAULT);
             lv_obj_set_style_bg_opa(obj, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -733,6 +765,8 @@ void create_screen_burner() {
         }
     }
     
+    eez_flow_delete_screen_on_unload(SCREEN_ID_BURNER - 1);
+    
     tick_screen_burner();
 }
 
@@ -743,6 +777,7 @@ void delete_screen_burner() {
     objects.flm_file_name = 0;
     objects.hex_file_name = 0;
     objects.hex_check_sum = 0;
+    objects.hex_md5 = 0;
     objects.success_count = 0;
     objects.burner_status = 0;
     objects.obj3 = 0;
@@ -756,7 +791,7 @@ void tick_screen_burner() {
 
 
 static const char *screen_names[] = { "logo", "main", "explorer", "usbDisk", "burner" };
-static const char *object_names[] = { "logo", "main", "explorer", "usb_disk", "burner", "obj0", "obj1", "obj2", "obj3", "obj4", "obj5", "obj6", "obj7", "obj8", "obj9", "obj10", "obj11", "obj12", "flm_file_name", "hex_file_name", "hex_check_sum", "success_count", "burner_status" };
+static const char *object_names[] = { "logo", "main", "explorer", "usb_disk", "burner", "obj0", "obj1", "obj2", "obj3", "obj4", "obj5", "obj6", "obj7", "obj8", "obj9", "obj10", "obj11", "obj12", "flm_file_name", "hex_file_name", "hex_check_sum", "hex_md5", "success_count", "burner_status" };
 
 
 typedef void (*create_screen_func_t)();
@@ -816,5 +851,4 @@ void create_screens() {
     lv_disp_set_theme(dispp, theme);
     
     create_screen_logo();
-    create_screen_burner();
 }

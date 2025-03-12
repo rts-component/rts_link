@@ -11,6 +11,7 @@
 #include "swd_host.h"
 #include "swd_flash.h"
 #include "esp_timer.h"
+#include "rom/md5_hash.h"
 
 static const char *TAG = "prog tool";
 static char *firmware_dir = NULL;
@@ -28,6 +29,7 @@ typedef struct
     struct ihex_object *ihex;
     char hex_file_name[256];
     uint16_t hex_checksum;
+    char md5_str[32+1];
     bool is_hex_loaded;
 
 } prog_tool_t;
@@ -37,6 +39,7 @@ static char *get_flm_file_name(void const *handle);
 static prog_tool_err_t find_and_load_hex_file(void const *handle);
 static char *get_hex_file_name(void const *handle);
 static uint16_t get_hex_file_checksum(void const *handle);
+static char *get_hex_md5(void const *handle);
 static prog_tool_err_t start_download(void const *handle);
 
 static void safe_free(void **ptr)
@@ -78,6 +81,7 @@ prog_tool_api_t *program_tool_new(char const *firmware_dir_path)
     pt->api.find_and_load_hex_file = find_and_load_hex_file;
     pt->api.get_hex_file_name = get_hex_file_name;
     pt->api.get_hex_file_checksum = get_hex_file_checksum;
+    pt->api.get_hex_md5 = get_hex_md5;
     pt->api.start_download = start_download;
 
     return &pt->api;
@@ -347,6 +351,23 @@ static prog_tool_err_t find_and_load_hex_file(void const *handle)
         goto error_exit;
     }
 
+    uint8_t md5_hash[16];
+    struct MD5Context md5;
+    MD5Init(&md5);
+    uint8_t buf[16];
+    size_t read_size;
+    while(!feof(fp))
+    {
+        read_size = fread(buf, 1, 16, fp);
+        MD5Update(&md5, buf, read_size);
+    }
+    MD5Final(md5_hash, &md5);
+
+    for(int i = 0; i < 16; i++) sprintf(pt->md5_str + i * 2, "%02X", md5_hash[i]);
+
+    ESP_LOGI(TAG, "MD5:%s", pt->md5_str);
+    fseek(fp, 0, SEEK_SET);
+
     if (0 != ihex_parse_file(pt->ihex, fp))
     {
         ESP_LOGE(TAG, "hex file parse failed");
@@ -363,6 +384,7 @@ static prog_tool_err_t find_and_load_hex_file(void const *handle)
         pt->hex_checksum += pt->ihex->segments->data[i];
     }
     ESP_LOGW(TAG, "hex checksum:%d", pt->hex_checksum);
+ 
     pt->is_hex_loaded = true;
 
 error_exit:
@@ -393,6 +415,16 @@ static uint16_t get_hex_file_checksum(void const *handle)
     prog_tool_t *pt = (prog_tool_t *)handle;
 
     return pt->hex_checksum;
+}
+
+char *get_hex_md5(void const *handle)
+{
+    if(!handle)
+        return NULL;
+
+    prog_tool_t *pt = (prog_tool_t *)handle;
+
+    return pt->md5_str;
 }
 
 static prog_tool_err_t start_download(void const *handle)
