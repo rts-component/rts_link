@@ -26,6 +26,8 @@ typedef struct _objects_t {
     lv_obj_t *obj10;
     lv_obj_t *obj11;
     lv_obj_t *obj12;
+    lv_obj_t *obj13;
+    lv_obj_t *obj14;
     lv_obj_t *flm_file_name;
     lv_obj_t *hex_file_name;
     lv_obj_t *hex_check_sum;
