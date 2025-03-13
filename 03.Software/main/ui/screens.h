@@ -13,6 +13,7 @@ typedef struct _objects_t {
     lv_obj_t *explorer;
     lv_obj_t *usb_disk;
     lv_obj_t *burner;
+    lv_obj_t *about;
     lv_obj_t *obj0;
     lv_obj_t *obj1;
     lv_obj_t *obj2;
@@ -28,12 +29,20 @@ typedef struct _objects_t {
     lv_obj_t *obj12;
     lv_obj_t *obj13;
     lv_obj_t *obj14;
+    lv_obj_t *obj15;
     lv_obj_t *flm_file_name;
     lv_obj_t *hex_file_name;
     lv_obj_t *hex_check_sum;
     lv_obj_t *hex_md5;
     lv_obj_t *success_count;
     lv_obj_t *burner_status;
+    lv_obj_t *obj16;
+    lv_obj_t *obj17;
+    lv_obj_t *obj18;
+    lv_obj_t *obj19;
+    lv_obj_t *obj20;
+    lv_obj_t *obj21;
+    lv_obj_t *obj22;
 } objects_t;
 
 extern objects_t objects;
@@ -44,6 +53,7 @@ enum ScreensEnum {
     SCREEN_ID_EXPLORER = 3,
     SCREEN_ID_USB_DISK = 4,
     SCREEN_ID_BURNER = 5,
+    SCREEN_ID_ABOUT = 6,
 };
 
 void create_screen_logo();
@@ -65,6 +75,10 @@ void tick_screen_usb_disk();
 void create_screen_burner();
 void delete_screen_burner();
 void tick_screen_burner();
+
+void create_screen_about();
+void delete_screen_about();
+void tick_screen_about();
 
 void create_screen_by_id(enum ScreensEnum screenId);
 void delete_screen_by_id(enum ScreensEnum screenId);
