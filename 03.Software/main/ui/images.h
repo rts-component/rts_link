@@ -27,6 +27,47 @@ extern const lv_img_dsc_t img_cube_64x64;
 extern const lv_img_dsc_t img_coding_320x240;
 extern const lv_img_dsc_t img_wifi_32x32;
 extern const lv_img_dsc_t img_aichat_64x64;
+extern const lv_img_dsc_t img_weather_64x64;
+extern const lv_img_dsc_t img_0_2x;
+extern const lv_img_dsc_t img_1_2x;
+extern const lv_img_dsc_t img_2_2x;
+extern const lv_img_dsc_t img_3_2x;
+extern const lv_img_dsc_t img_4_2x;
+extern const lv_img_dsc_t img_5_2x;
+extern const lv_img_dsc_t img_6_2x;
+extern const lv_img_dsc_t img_7_2x;
+extern const lv_img_dsc_t img_8_2x;
+extern const lv_img_dsc_t img_9_2x;
+extern const lv_img_dsc_t img_10_2x;
+extern const lv_img_dsc_t img_11_2x;
+extern const lv_img_dsc_t img_12_2x;
+extern const lv_img_dsc_t img_13_2x;
+extern const lv_img_dsc_t img_14_2x;
+extern const lv_img_dsc_t img_15_2x;
+extern const lv_img_dsc_t img_16_2x;
+extern const lv_img_dsc_t img_17_2x;
+extern const lv_img_dsc_t img_18_2x;
+extern const lv_img_dsc_t img_19_2x;
+extern const lv_img_dsc_t img_20_2x;
+extern const lv_img_dsc_t img_21_2x;
+extern const lv_img_dsc_t img_22_2x;
+extern const lv_img_dsc_t img_23_2x;
+extern const lv_img_dsc_t img_24_2x;
+extern const lv_img_dsc_t img_25_2x;
+extern const lv_img_dsc_t img_26_2x;
+extern const lv_img_dsc_t img_27_2x;
+extern const lv_img_dsc_t img_28_2x;
+extern const lv_img_dsc_t img_29_2x;
+extern const lv_img_dsc_t img_30_2x;
+extern const lv_img_dsc_t img_31_2x;
+extern const lv_img_dsc_t img_32_2x;
+extern const lv_img_dsc_t img_33_2x;
+extern const lv_img_dsc_t img_34_2x;
+extern const lv_img_dsc_t img_35_2x;
+extern const lv_img_dsc_t img_36_2x;
+extern const lv_img_dsc_t img_37_2x;
+extern const lv_img_dsc_t img_38_2x;
+extern const lv_img_dsc_t img_99_2x;
 
 #ifndef EXT_IMG_DESC_T
 #define EXT_IMG_DESC_T
@@ -36,7 +77,7 @@ typedef struct _ext_img_desc_t {
 } ext_img_desc_t;
 #endif
 
-extern const ext_img_desc_t images[20];
+extern const ext_img_desc_t images[61];
 
 
 #ifdef __cplusplus

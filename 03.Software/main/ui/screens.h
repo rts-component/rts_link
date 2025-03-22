@@ -18,6 +18,7 @@ typedef struct _objects_t {
     lv_obj_t *ai_chatbot;
     lv_obj_t *weather;
     lv_obj_t *wifi_setting;
+    lv_obj_t *weather_view;
     lv_obj_t *obj0;
     lv_obj_t *obj1;
     lv_obj_t *obj2;
@@ -30,11 +31,11 @@ typedef struct _objects_t {
     lv_obj_t *obj9;
     lv_obj_t *obj10;
     lv_obj_t *obj11;
+    lv_obj_t *obj12;
     lv_obj_t *wifi_ssid;
     lv_obj_t *wifi_pwd;
-    lv_obj_t *obj12;
-    lv_obj_t *keyboard;
     lv_obj_t *obj13;
+    lv_obj_t *keyboard;
     lv_obj_t *obj14;
     lv_obj_t *obj15;
     lv_obj_t *obj16;
@@ -45,22 +46,28 @@ typedef struct _objects_t {
     lv_obj_t *obj21;
     lv_obj_t *obj22;
     lv_obj_t *obj23;
+    lv_obj_t *obj24;
+    lv_obj_t *obj25;
     lv_obj_t *flm_file_name;
     lv_obj_t *hex_file_name;
     lv_obj_t *hex_check_sum;
     lv_obj_t *hex_md5;
     lv_obj_t *success_count;
     lv_obj_t *burner_status;
-    lv_obj_t *obj24;
-    lv_obj_t *obj25;
     lv_obj_t *obj26;
     lv_obj_t *obj27;
     lv_obj_t *obj28;
     lv_obj_t *obj29;
     lv_obj_t *obj30;
     lv_obj_t *obj31;
+    lv_obj_t *obj32;
+    lv_obj_t *obj33;
     lv_obj_t *ai_chat_emoji;
     lv_obj_t *ai_chat_text;
+    lv_obj_t *weather_img;
+    lv_obj_t *weather_city;
+    lv_obj_t *weather_temperature;
+    lv_obj_t *weather_status;
 } objects_t;
 
 extern objects_t objects;
@@ -76,6 +83,7 @@ enum ScreensEnum {
     SCREEN_ID_AI_CHATBOT = 8,
     SCREEN_ID_WEATHER = 9,
     SCREEN_ID_WIFI_SETTING = 10,
+    SCREEN_ID_WEATHER_VIEW = 11,
 };
 
 void create_screen_logo();
@@ -117,6 +125,10 @@ void tick_screen_weather();
 void create_screen_wifi_setting();
 void delete_screen_wifi_setting();
 void tick_screen_wifi_setting();
+
+void create_screen_weather_view();
+void delete_screen_weather_view();
+void tick_screen_weather_view();
 
 void create_screen_by_id(enum ScreensEnum screenId);
 void delete_screen_by_id(enum ScreensEnum screenId);

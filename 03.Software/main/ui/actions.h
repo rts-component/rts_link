@@ -17,6 +17,7 @@ extern void action_ui_burner_btn_start(lv_event_t * e);
 extern void action_ui_burner_unloaded(lv_event_t * e);
 extern void action_todo_loaded(lv_event_t * e);
 extern void action_wifi_setting_new(lv_event_t * e);
+extern void action_weather_view_loaded(lv_event_t * e);
 
 
 #ifdef __cplusplus

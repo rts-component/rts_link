@@ -18,11 +18,12 @@ idf_component_register(
     "burner.c"
     "program_tool.c"
     "wifi_station.c"
+    "weather_request.c"
     INCLUDE_DIRS 
     "."
     "driver"
     "ui"
-    REQUIRES cmsis-dap rts_elf rts_libihex esp_wifi nvs_flash
+    REQUIRES cmsis-dap rts_elf rts_libihex esp_wifi nvs_flash esp_http_client json
     PRIV_REQUIRES "${priv_requires}"
     PRIV_REQUIRES spi_flash
     )
