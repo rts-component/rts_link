@@ -6,6 +6,7 @@
 #include "vars.h"
 #include "esp_log.h"
 #include "file_explorer.h"
+#include "wifi_station.h"
 
 static const char *TAG = "eez_actions";
 
@@ -51,4 +52,11 @@ void action_todo_loaded(lv_event_t *e)
     lv_obj_t *gif_obj = lv_gif_create(obj);
     lv_gif_set_src(gif_obj, &img_coding_320x240);
     lv_obj_set_style_align(gif_obj, LV_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+}
+
+void action_wifi_setting_new(lv_event_t *e)
+{
+    if((!objects.wifi_ssid) || (!objects.wifi_pwd)) return;
+
+    wifi_station_set_new(lv_textarea_get_text(objects.wifi_ssid), lv_textarea_get_text(objects.wifi_pwd));
 }

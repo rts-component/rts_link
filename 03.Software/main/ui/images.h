@@ -25,6 +25,8 @@ extern const lv_img_dsc_t img_return_32x32;
 extern const lv_img_dsc_t img_voice_message_64x64;
 extern const lv_img_dsc_t img_cube_64x64;
 extern const lv_img_dsc_t img_coding_320x240;
+extern const lv_img_dsc_t img_wifi_32x32;
+extern const lv_img_dsc_t img_aichat_64x64;
 
 #ifndef EXT_IMG_DESC_T
 #define EXT_IMG_DESC_T
@@ -34,7 +36,7 @@ typedef struct _ext_img_desc_t {
 } ext_img_desc_t;
 #endif
 
-extern const ext_img_desc_t images[18];
+extern const ext_img_desc_t images[20];
 
 
 #ifdef __cplusplus

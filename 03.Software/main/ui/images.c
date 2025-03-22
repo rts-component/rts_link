@@ -1,6 +1,6 @@
 #include "images.h"
 
-const ext_img_desc_t images[18] = {
+const ext_img_desc_t images[20] = {
     { "StickManFight", &img_stick_man_fight },
     { "StickMan Fight2", &img_stick_man_fight2 },
     { "background", &img_background },
@@ -19,4 +19,6 @@ const ext_img_desc_t images[18] = {
     { "voice_message_64x64", &img_voice_message_64x64 },
     { "cube_64x64", &img_cube_64x64 },
     { "coding_320x240", &img_coding_320x240 },
+    { "wifi_32x32", &img_wifi_32x32 },
+    { "aichat_64x64", &img_aichat_64x64 },
 };

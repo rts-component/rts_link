@@ -17,11 +17,12 @@ idf_component_register(
     "file_explorer.c"
     "burner.c"
     "program_tool.c"
+    "wifi_station.c"
     INCLUDE_DIRS 
     "."
     "driver"
     "ui"
-    REQUIRES cmsis-dap rts_elf rts_libihex
+    REQUIRES cmsis-dap rts_elf rts_libihex esp_wifi nvs_flash
     PRIV_REQUIRES "${priv_requires}"
     PRIV_REQUIRES spi_flash
     )
