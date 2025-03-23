@@ -1,6 +1,6 @@
 #include "images.h"
 
-const ext_img_desc_t images[61] = {
+const ext_img_desc_t images[71] = {
     { "StickManFight", &img_stick_man_fight },
     { "StickMan Fight2", &img_stick_man_fight2 },
     { "background", &img_background },
@@ -62,4 +62,14 @@ const ext_img_desc_t images[61] = {
     { "37@2x", &img_37_2x },
     { "38@2x", &img_38_2x },
     { "99@2x", &img_99_2x },
+    { "next_32x32", &img_next_32x32 },
+    { "previous_32x32", &img_previous_32x32 },
+    { "pause_32x32", &img_pause_32x32 },
+    { "repeat_32x32", &img_repeat_32x32 },
+    { "list_32x32", &img_list_32x32 },
+    { "JayChou0_320x240", &img_jay_chou0_320x240 },
+    { "JayChou1_320x240", &img_jay_chou1_320x240 },
+    { "JayChou2_320x240", &img_jay_chou2_320x240 },
+    { "JayChou3_320x240", &img_jay_chou3_320x240 },
+    { "JayChou4_320x240", &img_jay_chou4_320x240 },
 };

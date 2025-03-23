@@ -19,6 +19,7 @@ typedef struct _objects_t {
     lv_obj_t *weather;
     lv_obj_t *wifi_setting;
     lv_obj_t *weather_view;
+    lv_obj_t *music;
     lv_obj_t *obj0;
     lv_obj_t *obj1;
     lv_obj_t *obj2;
@@ -68,6 +69,13 @@ typedef struct _objects_t {
     lv_obj_t *weather_city;
     lv_obj_t *weather_temperature;
     lv_obj_t *weather_status;
+    lv_obj_t *music_bk_img;
+    lv_obj_t *obj34;
+    lv_obj_t *obj35;
+    lv_obj_t *obj36;
+    lv_obj_t *obj37;
+    lv_obj_t *obj38;
+    lv_obj_t *obj39;
 } objects_t;
 
 extern objects_t objects;
@@ -84,6 +92,7 @@ enum ScreensEnum {
     SCREEN_ID_WEATHER = 9,
     SCREEN_ID_WIFI_SETTING = 10,
     SCREEN_ID_WEATHER_VIEW = 11,
+    SCREEN_ID_MUSIC = 12,
 };
 
 void create_screen_logo();
@@ -129,6 +138,10 @@ void tick_screen_wifi_setting();
 void create_screen_weather_view();
 void delete_screen_weather_view();
 void tick_screen_weather_view();
+
+void create_screen_music();
+void delete_screen_music();
+void tick_screen_music();
 
 void create_screen_by_id(enum ScreensEnum screenId);
 void delete_screen_by_id(enum ScreensEnum screenId);

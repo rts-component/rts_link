@@ -68,6 +68,16 @@ extern const lv_img_dsc_t img_36_2x;
 extern const lv_img_dsc_t img_37_2x;
 extern const lv_img_dsc_t img_38_2x;
 extern const lv_img_dsc_t img_99_2x;
+extern const lv_img_dsc_t img_next_32x32;
+extern const lv_img_dsc_t img_previous_32x32;
+extern const lv_img_dsc_t img_pause_32x32;
+extern const lv_img_dsc_t img_repeat_32x32;
+extern const lv_img_dsc_t img_list_32x32;
+extern const lv_img_dsc_t img_jay_chou0_320x240;
+extern const lv_img_dsc_t img_jay_chou1_320x240;
+extern const lv_img_dsc_t img_jay_chou2_320x240;
+extern const lv_img_dsc_t img_jay_chou3_320x240;
+extern const lv_img_dsc_t img_jay_chou4_320x240;
 
 #ifndef EXT_IMG_DESC_T
 #define EXT_IMG_DESC_T
@@ -77,7 +87,7 @@ typedef struct _ext_img_desc_t {
 } ext_img_desc_t;
 #endif
 
-extern const ext_img_desc_t images[61];
+extern const ext_img_desc_t images[71];
 
 
 #ifdef __cplusplus
