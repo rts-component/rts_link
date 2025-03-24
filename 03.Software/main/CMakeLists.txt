@@ -14,12 +14,9 @@ idf_component_register(
     ${SRC_ACTIONS}
     "lvgl_helper.c" 
     "main.c"
-    "eez_vars.c"
-    "file_explorer.c"
     "burner.c"
     "program_tool.c"
     "wifi_station.c"
-    "weather_request.c"
     INCLUDE_DIRS 
     "."
     "driver"

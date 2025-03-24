@@ -1,4 +1,4 @@
-#include "file_explorer.h"
+#include "actions.h"
 #include "lvgl.h"
 #include "esp_log.h"
 #include "eez-flow.h"
@@ -39,3 +39,8 @@ void file_explorer_show(char *path)
 }
 
 #endif
+
+void action_explorer_loaded(lv_event_t *e)
+{
+    file_explorer_show("A:/data");
+}

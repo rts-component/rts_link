@@ -1,15 +1,20 @@
-#include "weather_request.h"
+#include "actions.h"
+#include "images.h"
+#include "screens.h"
+#include "eez-flow.h"
+#include "vars.h"
+#include "images.h"
 #include "esp_http_client.h"
 #include "cJSON.h"
 #include "esp_log.h"
 
-static const char *TAG = "weather_request";
+static const char *TAG = "action_weather_view";
 
 #define MAX_HTTP_OUTPUT_BUFFER 512
 
 #define MIN(x, y)              (((x) < (y)) ? (x) : (y))
 
-esp_err_t _http_event_handler(esp_http_client_event_t *evt)
+static esp_err_t _http_event_handler(esp_http_client_event_t *evt)
 {
     static char *output_buffer; // Buffer to store response of http request from event handler
     static int output_len;      // Stores number of bytes read
@@ -113,7 +118,7 @@ esp_err_t _http_event_handler(esp_http_client_event_t *evt)
     return ESP_OK;
 }
 
-void weather_request(void (*callback)(char *city_str, char *temp_str, char *status_str, char *code_str))
+static void weather_request(void (*callback)(char *city_str, char *temp_str, char *status_str, char *code_str))
 {
     // Declare local_response_buffer with size (MAX_HTTP_OUTPUT_BUFFER + 1) to prevent out of bound access when
     // it is used by functions like strlen(). The buffer should only be used upto size MAX_HTTP_OUTPUT_BUFFER
@@ -224,4 +229,71 @@ void weather_request(void (*callback)(char *city_str, char *temp_str, char *stat
         // Free the JSON object
         cJSON_Delete(root);
     }
+}
+
+static const lv_img_dsc_t *weather_img[] =
+    {
+        &img_0_2x,
+        &img_1_2x,
+        &img_2_2x,
+        &img_3_2x,
+        &img_4_2x,
+        &img_5_2x,
+        &img_6_2x,
+        &img_7_2x,
+        &img_8_2x,
+        &img_9_2x,
+        &img_10_2x,
+        &img_11_2x,
+        &img_12_2x,
+        &img_13_2x,
+        &img_14_2x,
+        &img_15_2x,
+        &img_16_2x,
+        &img_17_2x,
+        &img_18_2x,
+        &img_19_2x,
+        &img_20_2x,
+        &img_21_2x,
+        &img_22_2x,
+        &img_23_2x,
+        &img_24_2x,
+        &img_25_2x,
+        &img_26_2x,
+        &img_27_2x,
+        &img_28_2x,
+        &img_29_2x,
+        &img_30_2x,
+        &img_31_2x,
+        &img_32_2x,
+        &img_33_2x,
+        &img_34_2x,
+        &img_35_2x,
+        &img_36_2x,
+        &img_37_2x,
+        &img_38_2x,
+};
+
+static void weather_request_callback(char *city_str, char *temp_str, char *status_str, char *code_str)
+{
+    if(!objects.weather_city || !objects.weather_temperature || !objects.weather_status || !objects.weather_img) return;
+
+    lv_label_set_text(objects.weather_city, city_str);
+    lv_label_set_text_fmt(objects.weather_temperature, "%s °C", temp_str);
+    lv_label_set_text(objects.weather_status, status_str);
+
+    int code = atoi(code_str);
+    if(code >= 0 || code <= 38)
+    {
+        lv_img_set_src(objects.weather_img, weather_img[code]);
+    }
+    else
+    {
+        lv_img_set_src(objects.weather_img, &img_99_2x);
+    }
+}
+
+void action_weather_view_loaded(lv_event_t *e)
+{
+    weather_request(weather_request_callback);
 }
