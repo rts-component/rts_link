@@ -215,6 +215,24 @@
       "userProperties": [],
       "name": "weather_view_loaded",
       "implementationType": "native"
+    },
+    {
+      "objID": "8d1634f9-4cc6-4d24-c3f0-dba1f9287504",
+      "components": [],
+      "connectionLines": [],
+      "localVariables": [],
+      "userProperties": [],
+      "name": "music_loaded",
+      "implementationType": "native"
+    },
+    {
+      "objID": "0f7cdf1c-12f9-4b10-e40b-936150d7e825",
+      "components": [],
+      "connectionLines": [],
+      "localVariables": [],
+      "userProperties": [],
+      "name": "music_unload_start",
+      "implementationType": "native"
     }
   ],
   "userPages": [
@@ -6127,6 +6145,20 @@
               "handlerType": "flow",
               "action": "load_gif",
               "userData": 0
+            },
+            {
+              "objID": "bbced901-905f-4d4a-aa9b-c76f55779738",
+              "eventName": "SCREEN_LOADED",
+              "handlerType": "action",
+              "action": "music_loaded",
+              "userData": 0
+            },
+            {
+              "objID": "5cb5c13b-40be-4020-87fe-ca3610f96d22",
+              "eventName": "SCREEN_UNLOAD_START",
+              "handlerType": "action",
+              "action": "music_unload_start",
+              "userData": 0
             }
           ],
           "leftUnit": "px",
@@ -6455,7 +6487,15 @@
                     "childStyles": []
                   },
                   "timeline": [],
-                  "eventHandlers": [],
+                  "eventHandlers": [
+                    {
+                      "objID": "7f75f6c0-2a81-407e-c045-0840df2bdb33",
+                      "eventName": "PRESSED",
+                      "handlerType": "flow",
+                      "action": "load_gif",
+                      "userData": 0
+                    }
+                  ],
                   "leftUnit": "px",
                   "topUnit": "px",
                   "widthUnit": "px",
@@ -6521,6 +6561,59 @@
               },
               "group": "",
               "groupIndex": 0
+            },
+            {
+              "objID": "badf5eb9-f90f-4b1d-c05b-c9942442be0f",
+              "type": "LVGLDropdownWidget",
+              "left": 0,
+              "top": 0,
+              "width": 100,
+              "height": 33,
+              "customInputs": [],
+              "customOutputs": [],
+              "style": {
+                "objID": "897d4b6e-fb9e-4957-d65b-523272e0f6b1",
+                "useStyle": "default",
+                "conditionalStyles": [],
+                "childStyles": []
+              },
+              "timeline": [],
+              "eventHandlers": [],
+              "identifier": "music_dropdown",
+              "leftUnit": "px",
+              "topUnit": "px",
+              "widthUnit": "%",
+              "heightUnit": "px",
+              "children": [],
+              "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_ON_FOCUS|SCROLL_WITH_ARROW|SNAPPABLE",
+              "hiddenFlag": "music_dropdown_hidden",
+              "hiddenFlagType": "expression",
+              "clickableFlag": true,
+              "clickableFlagType": "literal",
+              "flagScrollbarMode": "",
+              "flagScrollDirection": "",
+              "scrollSnapX": "",
+              "scrollSnapY": "",
+              "checkedStateType": "literal",
+              "disabledStateType": "literal",
+              "states": "",
+              "localStyles": {
+                "objID": "47a77fdc-9ad1-4e72-dcd2-41a659fcfdbb",
+                "definition": {
+                  "MAIN": {
+                    "DEFAULT": {
+                      "bg_opa": 200
+                    }
+                  }
+                }
+              },
+              "group": "",
+              "groupIndex": 0,
+              "options": "Option 1",
+              "optionsType": "literal",
+              "selected": 0,
+              "selectedType": "literal",
+              "direction": "top"
             }
           ],
           "widgetFlags": "CLICKABLE|PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER",
@@ -6562,167 +6655,19 @@
           ]
         },
         {
-          "objID": "2072ed30-5a2c-48c8-ec4a-b114500604e0",
-          "type": "StartActionComponent",
-          "left": 0,
-          "top": -149,
-          "width": 87,
-          "height": 24,
-          "customInputs": [],
-          "customOutputs": []
-        },
-        {
-          "objID": "0d2c0b47-1c6b-42ca-e667-fcdc0b49b074",
-          "type": "DelayActionComponent",
-          "left": 362,
-          "top": -372,
-          "width": 87,
-          "height": 53,
+          "objID": "ee1e2a25-8d4d-481a-f278-f8d2b0d23a5a",
+          "type": "SetVariableActionComponent",
+          "left": 458,
+          "top": 192,
+          "width": 330,
+          "height": 57,
           "customInputs": [],
           "customOutputs": [],
-          "milliseconds": "5000"
-        },
-        {
-          "objID": "00596456-42da-4af3-fdff-f7aa455fae13",
-          "type": "LVGLActionComponent",
-          "left": 508,
-          "top": -372,
-          "width": 280,
-          "height": 53,
-          "customInputs": [],
-          "customOutputs": [],
-          "actions": [
+          "entries": [
             {
-              "objID": "8b03a18a-53a7-4424-d0e0-d5cfac9089c3",
-              "action": "imageSetSrc",
-              "object": "music_bk_img",
-              "objectType": "literal",
-              "src": "JayChou0_320x240",
-              "srcType": "literal"
-            }
-          ]
-        },
-        {
-          "objID": "890883ca-4c01-4c69-a054-db51cbc4add3",
-          "type": "DelayActionComponent",
-          "left": 362,
-          "top": -301,
-          "width": 87,
-          "height": 53,
-          "customInputs": [],
-          "customOutputs": [],
-          "milliseconds": "5000"
-        },
-        {
-          "objID": "3d2407c6-9963-4ec9-a305-150801d9238e",
-          "type": "LVGLActionComponent",
-          "left": 508,
-          "top": -301,
-          "width": 280,
-          "height": 53,
-          "customInputs": [],
-          "customOutputs": [],
-          "actions": [
-            {
-              "objID": "3767e38e-92ee-4c90-d5af-124b97a98031",
-              "action": "imageSetSrc",
-              "object": "music_bk_img",
-              "objectType": "literal",
-              "src": "JayChou1_320x240",
-              "srcType": "literal"
-            }
-          ]
-        },
-        {
-          "objID": "21e499e1-32a1-484c-9f4a-223bfb3afdd5",
-          "type": "DelayActionComponent",
-          "left": 362,
-          "top": -230,
-          "width": 87,
-          "height": 53,
-          "customInputs": [],
-          "customOutputs": [],
-          "milliseconds": "5000"
-        },
-        {
-          "objID": "44d672a0-9800-4ff1-f6c2-f7d77ceb049f",
-          "type": "LVGLActionComponent",
-          "left": 508,
-          "top": -230,
-          "width": 280,
-          "height": 53,
-          "customInputs": [],
-          "customOutputs": [],
-          "actions": [
-            {
-              "objID": "c9c5e259-9643-456c-8cd4-5fd5f6d9c661",
-              "action": "imageSetSrc",
-              "object": "music_bk_img",
-              "objectType": "literal",
-              "src": "JayChou2_320x240",
-              "srcType": "literal"
-            }
-          ]
-        },
-        {
-          "objID": "59246c05-3ad0-4d4d-bc04-978327d2e7a1",
-          "type": "DelayActionComponent",
-          "left": 362,
-          "top": -163,
-          "width": 87,
-          "height": 53,
-          "customInputs": [],
-          "customOutputs": [],
-          "milliseconds": "5000"
-        },
-        {
-          "objID": "0994e409-60d2-46c2-a4ee-ff9e17e047d3",
-          "type": "LVGLActionComponent",
-          "left": 508,
-          "top": -163,
-          "width": 280,
-          "height": 53,
-          "customInputs": [],
-          "customOutputs": [],
-          "actions": [
-            {
-              "objID": "1b0143f9-b874-4080-a8d9-c5f9c8ab45ef",
-              "action": "imageSetSrc",
-              "object": "music_bk_img",
-              "objectType": "literal",
-              "src": "JayChou3_320x240",
-              "srcType": "literal"
-            }
-          ]
-        },
-        {
-          "objID": "2880c913-01b5-4633-d0a3-c81e38ccfcac",
-          "type": "DelayActionComponent",
-          "left": 362,
-          "top": -96,
-          "width": 87,
-          "height": 53,
-          "customInputs": [],
-          "customOutputs": [],
-          "milliseconds": "5000"
-        },
-        {
-          "objID": "827f0048-8f8b-4a27-a8de-b40f758602fb",
-          "type": "LVGLActionComponent",
-          "left": 508,
-          "top": -96,
-          "width": 280,
-          "height": 53,
-          "customInputs": [],
-          "customOutputs": [],
-          "actions": [
-            {
-              "objID": "6bebd738-2833-4a5c-c5ce-a037a82bf8bf",
-              "action": "imageSetSrc",
-              "object": "music_bk_img",
-              "objectType": "literal",
-              "src": "JayChou4_320x240",
-              "srcType": "literal"
+              "objID": "d238d4e3-07c5-4f1f-d607-61968e76d7cc",
+              "variable": "music_dropdown_hidden",
+              "value": "!music_dropdown_hidden"
             }
           ]
         }
@@ -6736,84 +6681,23 @@
           "input": "@seqin"
         },
         {
-          "objID": "1dc46253-a05c-411b-879e-8f8c376b03c4",
-          "source": "2072ed30-5a2c-48c8-ec4a-b114500604e0",
-          "output": "@seqout",
-          "target": "0d2c0b47-1c6b-42ca-e667-fcdc0b49b074",
-          "input": "@seqin"
-        },
-        {
-          "objID": "e3deb3a7-b208-43da-b20d-da310b30d4b2",
-          "source": "0d2c0b47-1c6b-42ca-e667-fcdc0b49b074",
-          "output": "@seqout",
-          "target": "00596456-42da-4af3-fdff-f7aa455fae13",
-          "input": "@seqin"
-        },
-        {
-          "objID": "11dd6084-4595-4f89-ea9f-937595f27e79",
-          "source": "890883ca-4c01-4c69-a054-db51cbc4add3",
-          "output": "@seqout",
-          "target": "3d2407c6-9963-4ec9-a305-150801d9238e",
-          "input": "@seqin"
-        },
-        {
-          "objID": "b72321bd-1341-4a23-fa2d-f8967e0075bd",
-          "source": "21e499e1-32a1-484c-9f4a-223bfb3afdd5",
-          "output": "@seqout",
-          "target": "44d672a0-9800-4ff1-f6c2-f7d77ceb049f",
-          "input": "@seqin"
-        },
-        {
-          "objID": "bcc3114d-2eff-4c96-9638-837dc3cb5616",
-          "source": "59246c05-3ad0-4d4d-bc04-978327d2e7a1",
-          "output": "@seqout",
-          "target": "0994e409-60d2-46c2-a4ee-ff9e17e047d3",
-          "input": "@seqin"
-        },
-        {
-          "objID": "2618dabe-46b2-4093-de03-1a3d589afe04",
-          "source": "2880c913-01b5-4633-d0a3-c81e38ccfcac",
-          "output": "@seqout",
-          "target": "827f0048-8f8b-4a27-a8de-b40f758602fb",
-          "input": "@seqin"
-        },
-        {
-          "objID": "ee45dc08-ff28-4df4-c13f-4e45c63a0353",
-          "source": "00596456-42da-4af3-fdff-f7aa455fae13",
-          "output": "@seqout",
-          "target": "890883ca-4c01-4c69-a054-db51cbc4add3",
-          "input": "@seqin"
-        },
-        {
-          "objID": "0c0ab1d5-607a-4694-f394-ff2145f80561",
-          "source": "3d2407c6-9963-4ec9-a305-150801d9238e",
-          "output": "@seqout",
-          "target": "21e499e1-32a1-484c-9f4a-223bfb3afdd5",
-          "input": "@seqin"
-        },
-        {
-          "objID": "6d9023b3-c090-4643-892d-fa06564434bb",
-          "source": "44d672a0-9800-4ff1-f6c2-f7d77ceb049f",
-          "output": "@seqout",
-          "target": "59246c05-3ad0-4d4d-bc04-978327d2e7a1",
-          "input": "@seqin"
-        },
-        {
-          "objID": "81e83a55-c663-42a2-eaf3-675475f5a4bc",
-          "source": "0994e409-60d2-46c2-a4ee-ff9e17e047d3",
-          "output": "@seqout",
-          "target": "2880c913-01b5-4633-d0a3-c81e38ccfcac",
-          "input": "@seqin"
-        },
-        {
-          "objID": "a6e0bd70-4634-4b82-a64a-8dc087dd380b",
-          "source": "827f0048-8f8b-4a27-a8de-b40f758602fb",
-          "output": "@seqout",
-          "target": "0d2c0b47-1c6b-42ca-e667-fcdc0b49b074",
+          "objID": "f2ebf4b4-911f-4c3c-8703-89ef461926f2",
+          "source": "6800a9d1-c395-4f82-f0aa-d821dcbb5c65",
+          "output": "PRESSED",
+          "target": "ee1e2a25-8d4d-481a-f278-f8d2b0d23a5a",
           "input": "@seqin"
         }
       ],
-      "localVariables": [],
+      "localVariables": [
+        {
+          "objID": "87d51bbd-5329-43f5-d34d-9f128290ffd2",
+          "name": "music_dropdown_hidden",
+          "type": "boolean",
+          "defaultValue": "true",
+          "persistent": false,
+          "native": false
+        }
+      ],
       "userProperties": [],
       "name": "music",
       "left": 0,

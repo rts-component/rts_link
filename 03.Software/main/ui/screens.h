@@ -49,13 +49,13 @@ typedef struct _objects_t {
     lv_obj_t *obj23;
     lv_obj_t *obj24;
     lv_obj_t *obj25;
+    lv_obj_t *obj26;
     lv_obj_t *flm_file_name;
     lv_obj_t *hex_file_name;
     lv_obj_t *hex_check_sum;
     lv_obj_t *hex_md5;
     lv_obj_t *success_count;
     lv_obj_t *burner_status;
-    lv_obj_t *obj26;
     lv_obj_t *obj27;
     lv_obj_t *obj28;
     lv_obj_t *obj29;
@@ -63,6 +63,7 @@ typedef struct _objects_t {
     lv_obj_t *obj31;
     lv_obj_t *obj32;
     lv_obj_t *obj33;
+    lv_obj_t *obj34;
     lv_obj_t *ai_chat_emoji;
     lv_obj_t *ai_chat_text;
     lv_obj_t *weather_img;
@@ -70,12 +71,12 @@ typedef struct _objects_t {
     lv_obj_t *weather_temperature;
     lv_obj_t *weather_status;
     lv_obj_t *music_bk_img;
-    lv_obj_t *obj34;
     lv_obj_t *obj35;
     lv_obj_t *obj36;
     lv_obj_t *obj37;
     lv_obj_t *obj38;
     lv_obj_t *obj39;
+    lv_obj_t *music_dropdown;
 } objects_t;
 
 extern objects_t objects;

@@ -63,7 +63,7 @@ void action_wifi_setting_new(lv_event_t *e)
 
 #include "weather_request.h"
 #include "images.h"
-lv_img_dsc_t *weather_img[] =
+const lv_img_dsc_t *weather_img[] =
     {
         &img_0_2x,
         &img_1_2x,
