@@ -8,6 +8,9 @@
 #include "string.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "driver_audio_play.h"
+#include "audio_player.h"
+#include "driver_pca9557.h"
 
 static const char *TAG = "action_music";
 
@@ -21,8 +24,7 @@ const lv_img_dsc_t *bk_img[] =
 };
 
 static lv_timer_t *timer = NULL;
-static TaskHandle_t task_handle = 0;
-static void music_player_task(void *pvParameters);
+static void _audio_player_callback(audio_player_cb_ctx_t *ctx);
 
 static void action_music_timer_cb(lv_timer_t *t)
 {
@@ -37,10 +39,8 @@ static void action_music_timer_cb(lv_timer_t *t)
 
 void action_music_loaded(lv_event_t *e)
 {
-    //timer
+    // timer
     timer = lv_timer_create(action_music_timer_cb, 5000, NULL);
-
-
 
     DIR *dir = opendir("/data/music/");
     if(dir == NULL)
@@ -67,10 +67,23 @@ void action_music_loaded(lv_event_t *e)
         }
     }
     closedir(dir);
+    driver_audio_init(_audio_player_callback);
+    char filename[128];
+    char path[128];
+    lv_dropdown_get_selected_str(objects.music_dropdown, filename, sizeof(filename));
 
-    if(xTaskCreate(music_player_task, "music_player_task", 4096, NULL, 10, &task_handle) != pdPASS)
+    lv_snprintf(path, sizeof(path), "/data/music/%s", filename);
+
+    // const char *filename = "/data/music/Canon.mp3";
+    FILE *fp = fopen(path, "rb");
+    if(fp)
     {
-        ESP_LOGE(TAG, "Failed to create music player task");
+        ESP_LOGI(TAG, "Playing '%s'", path);
+        audio_player_play(fp);
+    }
+    else
+    {
+        ESP_LOGE(TAG, "unable to open filename '%s'", path);
     }
 }
 
@@ -81,19 +94,28 @@ void action_music_unload_start(lv_event_t *e)
         lv_timer_del(timer);
         timer = NULL;
     }
-    if(task_handle != 0)
-    {
-        vTaskDelete(task_handle);
-        task_handle = 0;
-    }
+    driver_audio_deinit();
 }
 
-static void music_player_task(void *pvParameters)
+static void _audio_player_callback(audio_player_cb_ctx_t *ctx)
 {
-    while(1)
+    ESP_LOGI(TAG, "ctx->audio_event = %d", ctx->audio_event);
+    switch(ctx->audio_event)
     {
-        vTaskDelay(1000 / portTICK_PERIOD_MS);
-        ESP_LOGI(TAG, "Music player task");
-
+    case AUDIO_PLAYER_CALLBACK_EVENT_IDLE:
+    { // 播放完一首歌 进入这个case
+        ESP_LOGI(TAG, "AUDIO_PLAYER_REQUEST_IDLE");
+        break;
+    }
+    case AUDIO_PLAYER_CALLBACK_EVENT_PLAYING: // 正在播放音乐
+        ESP_LOGI(TAG, "AUDIO_PLAYER_REQUEST_PLAY");
+        pca9557_set_output_state(PA_EN_GPIO, 1); // 打开音频功放
+        break;
+    case AUDIO_PLAYER_CALLBACK_EVENT_PAUSE: // 正在暂停音乐
+        ESP_LOGI(TAG, "AUDIO_PLAYER_REQUEST_PAUSE");
+        pca9557_set_output_state(PA_EN_GPIO, 1); // 关闭音频功放
+        break;
+    default:
+        break;
     }
 }
