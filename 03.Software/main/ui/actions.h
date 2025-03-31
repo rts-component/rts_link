@@ -20,6 +20,11 @@ extern void action_wifi_setting_new(lv_event_t * e);
 extern void action_weather_view_loaded(lv_event_t * e);
 extern void action_music_loaded(lv_event_t * e);
 extern void action_music_unload_start(lv_event_t * e);
+extern void action_music_button_next(lv_event_t * e);
+extern void action_music_button_pre(lv_event_t * e);
+extern void action_music_button_pause(lv_event_t * e);
+extern void action_music_vol_changed(lv_event_t * e);
+extern void action_music_list_changed(lv_event_t * e);
 
 
 #ifdef __cplusplus

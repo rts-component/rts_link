@@ -228,12 +228,12 @@ void driver_audio_init(audio_player_cb_t call_back)
     assert((play_dev_handle) && "play_dev_handle not initialized");
 
     _audio_player_std_clock(CODEC_DEFAULT_SAMPLE_RATE, CODEC_DEFAULT_BIT_WIDTH, CODEC_DEFAULT_CHANNEL);
-    esp_codec_dev_set_out_vol(play_dev_handle, 90);
+    esp_codec_dev_set_out_vol(play_dev_handle, 50);
     // 初始化音频播放
     player_config.mute_fn = _audio_player_mute_fn;
     player_config.write_fn = _audio_player_write_fn;
     player_config.clk_set_fn = _audio_player_std_clock;
-    player_config.priority = 1;
+    player_config.priority = 20;
     player_config.coreID = 0;
 
     ESP_ERROR_CHECK(audio_player_new(player_config));
@@ -266,5 +266,17 @@ void driver_audio_deinit(void)
     {
         free((void *)i2s_data_if);
         i2s_data_if = NULL;
+    }
+}
+
+void driver_audio_set_volume(uint8_t volume)
+{
+    if(play_dev_handle)
+    {
+        esp_codec_dev_set_out_vol(play_dev_handle, volume);
+    }
+    else
+    {
+        ESP_LOGE(TAG, "play_dev_handle is NULL");
     }
 }
