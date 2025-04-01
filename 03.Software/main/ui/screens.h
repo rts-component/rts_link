@@ -78,13 +78,13 @@ typedef struct _objects_t {
     lv_obj_t *weather_temperature;
     lv_obj_t *weather_status;
     lv_obj_t *music_bk_img;
-    lv_obj_t *music_close_text;
     lv_obj_t *obj40;
     lv_obj_t *music_vol_text;
-    lv_obj_t *music_pre_text;
     lv_obj_t *music_play_pause_text;
-    lv_obj_t *music_next_text;
-    lv_obj_t *music_list_text;
+    lv_obj_t *obj41;
+    lv_obj_t *obj42;
+    lv_obj_t *obj43;
+    lv_obj_t *obj44;
 } objects_t;
 
 extern objects_t objects;

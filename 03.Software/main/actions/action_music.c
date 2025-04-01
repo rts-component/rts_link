@@ -48,12 +48,8 @@ static void action_music_timer_cb(lv_timer_t *t)
 
 void action_music_loaded(lv_event_t *e)
 {
-    lv_label_set_text(objects.music_close_text, LV_SYMBOL_CLOSE);
-    lv_label_set_text(objects.music_pre_text, LV_SYMBOL_PREV);
     lv_label_set_text(objects.music_play_pause_text, LV_SYMBOL_PLAY);
-    lv_label_set_text(objects.music_next_text, LV_SYMBOL_NEXT);
-    lv_label_set_text(objects.music_list_text, LV_SYMBOL_LIST);
-    lv_label_set_text(objects.music_vol_text, LV_SYMBOL_VOLUME_MAX);
+    lv_label_set_text(objects.music_vol_text, LV_SYMBOL_VOLUME_MID);
 
     // timer
     timer = lv_timer_create(action_music_timer_cb, 5000, NULL);
