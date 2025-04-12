@@ -434,7 +434,7 @@
               "eventHandlers": [
                 {
                   "objID": "a688be4a-be7f-4613-ffe4-af0ab32d5beb",
-                  "eventName": "PRESSED",
+                  "eventName": "CLICKED",
                   "handlerType": "flow",
                   "action": "load_gif",
                   "userData": 0
@@ -591,7 +591,7 @@
               "eventHandlers": [
                 {
                   "objID": "d0fbc90e-8e55-4bb4-e89a-bbf6e2963fbf",
-                  "eventName": "PRESSED",
+                  "eventName": "CLICKED",
                   "handlerType": "flow",
                   "action": "load_gif",
                   "userData": 0
@@ -747,7 +747,7 @@
               "eventHandlers": [
                 {
                   "objID": "9b0d4499-a25f-49c1-c3ed-f5e299204e9a",
-                  "eventName": "PRESSED",
+                  "eventName": "CLICKED",
                   "handlerType": "flow",
                   "action": "load_gif",
                   "userData": 0
@@ -903,7 +903,7 @@
               "eventHandlers": [
                 {
                   "objID": "24c329cb-4632-4e94-a034-1dbf134251de",
-                  "eventName": "PRESSED",
+                  "eventName": "CLICKED",
                   "handlerType": "flow",
                   "action": "load_gif",
                   "userData": 0
@@ -1059,7 +1059,7 @@
               "eventHandlers": [
                 {
                   "objID": "9b9a6c88-90cc-4353-85c8-b7f0fa4f5a75",
-                  "eventName": "PRESSED",
+                  "eventName": "CLICKED",
                   "handlerType": "flow",
                   "action": "load_gif",
                   "userData": 0
@@ -1215,7 +1215,7 @@
               "eventHandlers": [
                 {
                   "objID": "f1a31e5b-02be-4d86-f74b-73e35224f7df",
-                  "eventName": "PRESSED",
+                  "eventName": "CLICKED",
                   "handlerType": "flow",
                   "action": "load_gif",
                   "userData": 0
@@ -1372,7 +1372,7 @@
               "eventHandlers": [
                 {
                   "objID": "ffa97c9d-1e79-400e-c8bf-cd3079721c3f",
-                  "eventName": "PRESSED",
+                  "eventName": "CLICKED",
                   "handlerType": "flow",
                   "action": "load_gif",
                   "userData": 0
@@ -1528,7 +1528,7 @@
               "eventHandlers": [
                 {
                   "objID": "0d46fbf9-b652-4cef-bf6f-db1f7426f51a",
-                  "eventName": "PRESSED",
+                  "eventName": "CLICKED",
                   "handlerType": "flow",
                   "action": "load_gif",
                   "userData": 0
@@ -1684,7 +1684,7 @@
               "eventHandlers": [
                 {
                   "objID": "3bd26c9d-65b9-43b0-86d6-4efa085f5e82",
-                  "eventName": "PRESSED",
+                  "eventName": "CLICKED",
                   "handlerType": "flow",
                   "action": "load_gif",
                   "userData": 0
@@ -1840,7 +1840,7 @@
               "eventHandlers": [
                 {
                   "objID": "440e0512-55d4-48c0-b30f-5b847b2989bd",
-                  "eventName": "PRESSED",
+                  "eventName": "CLICKED",
                   "handlerType": "flow",
                   "action": "load_gif",
                   "userData": 0
@@ -1997,7 +1997,7 @@
               "eventHandlers": [
                 {
                   "objID": "ad631757-bdd5-4c14-e79d-f1bb1c8372c3",
-                  "eventName": "PRESSED",
+                  "eventName": "CLICKED",
                   "handlerType": "flow",
                   "action": "load_gif",
                   "userData": 0
@@ -2405,77 +2405,77 @@
         {
           "objID": "d781234b-e5df-47d2-f033-15646732a3a7",
           "source": "605381d1-5015-4933-a273-2815c159add4",
-          "output": "PRESSED",
+          "output": "CLICKED",
           "target": "f583964e-a6ae-4e0e-acae-59fbe143bd11",
           "input": "@seqin"
         },
         {
           "objID": "97cfaeb4-1487-42e3-e09a-b655cbf7890c",
           "source": "9fd90a5e-e7b8-4d02-e71e-48c2f60954b1",
-          "output": "PRESSED",
+          "output": "CLICKED",
           "target": "bc526c7c-e444-4989-f258-b5b8bb600d79",
           "input": "@seqin"
         },
         {
           "objID": "c14ca82f-8189-4c62-a2ca-243386f0c80a",
           "source": "f7f20adf-323d-4055-83ab-ec636de67c76",
-          "output": "PRESSED",
+          "output": "CLICKED",
           "target": "238c90b6-4cc7-4265-bccc-a54cf372e1ae",
           "input": "@seqin"
         },
         {
           "objID": "0a8c5152-43ff-4a82-bf76-f3c59968e05b",
           "source": "e62d3d3d-87e1-4af8-e15b-c80505b5d6f9",
-          "output": "PRESSED",
+          "output": "CLICKED",
           "target": "a35c86c7-3ffb-450c-9fd2-dcafbd89277f",
           "input": "@seqin"
         },
         {
           "objID": "1f3bdbc6-b958-43cc-de98-3f1ec9366af8",
           "source": "16058e29-aa44-4749-e3f3-d8b904c6b5eb",
-          "output": "PRESSED",
+          "output": "CLICKED",
           "target": "19632a73-0348-4a5c-e88b-4b542c230be3",
           "input": "@seqin"
         },
         {
           "objID": "2366bb48-1022-4ee3-b8b8-e4bfdd8f9562",
           "source": "605e57dc-0c31-46ae-8d40-d847b4b9382d",
-          "output": "PRESSED",
+          "output": "CLICKED",
           "target": "19632a73-0348-4a5c-e88b-4b542c230be3",
           "input": "@seqin"
         },
         {
           "objID": "016d2cba-06d8-436b-d6fa-4124ee9633ff",
           "source": "d2bf7ada-d495-4312-c0ce-f97994c470e2",
-          "output": "PRESSED",
+          "output": "CLICKED",
           "target": "19632a73-0348-4a5c-e88b-4b542c230be3",
           "input": "@seqin"
         },
         {
           "objID": "1dcf5099-1648-4005-85dd-3da70b70ba3e",
           "source": "05f0e2c1-57dd-40a9-e783-f70ce8560deb",
-          "output": "PRESSED",
+          "output": "CLICKED",
           "target": "893a2a86-76f0-4782-c7d4-53bddf1d9bf3",
           "input": "@seqin"
         },
         {
           "objID": "9b859955-4395-4239-a884-393d3f5f4621",
           "source": "4bebf06a-b7ce-4953-995a-7257d314547e",
-          "output": "PRESSED",
+          "output": "CLICKED",
           "target": "19cb3464-11ce-4e90-802d-5e76dfb5c3f7",
           "input": "@seqin"
         },
         {
           "objID": "f33b2ab3-cef0-430a-e24e-bbcd32d0a154",
           "source": "16592e89-2fff-4a88-f32c-fbd1696862d5",
-          "output": "PRESSED",
+          "output": "CLICKED",
           "target": "ab4b41cc-c0c6-4e7b-a9d4-caf5f9079fe6",
           "input": "@seqin"
         },
         {
           "objID": "f0a61cfb-79bd-4f20-8374-e2b5e60be25b",
           "source": "336708f2-d912-4714-c5ea-154f853a5bec",
-          "output": "PRESSED",
+          "output": "CLICKED",
           "target": "43c5b2a6-8d20-4f9e-b3d6-b3a42a375611",
           "input": "@seqin"
         }
