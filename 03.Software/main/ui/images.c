@@ -1,8 +1,6 @@
 #include "images.h"
 
-const ext_img_desc_t images[71] = {
-    { "StickManFight", &img_stick_man_fight },
-    { "StickMan Fight2", &img_stick_man_fight2 },
+const ext_img_desc_t images[69] = {
     { "background", &img_background },
     { "chip_64x64", &img_chip_64x64 },
     { "folder_64x64", &img_folder_64x64 },

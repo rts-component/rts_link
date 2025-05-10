@@ -8,34 +8,10 @@
 #include "styles.h"
 #include "ui.h"
 
-#include "actions.h"
-
-void action_load_gif(lv_event_t *e) {
-    lv_obj_t *obj = lv_event_get_target(e);
-    lv_obj_t *gif_obj = lv_gif_create(obj);
-    lv_gif_set_src(gif_obj, &img_stick_man_fight2);
-    lv_obj_set_style_align(gif_obj, LV_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-}
-
 #include <string.h>
 
 objects_t objects;
 lv_obj_t *tick_value_change_obj;
-
-static void event_handler_cb_logo_logo(lv_event_t *e) {
-    lv_event_code_t event = lv_event_get_code(e);
-    void *flowState = lv_event_get_user_data(e);
-    (void)flowState;
-    
-    if (event == LV_EVENT_SCREEN_LOADED) {
-        e->user_data = (void *)0;
-        action_load_gif(e);
-    }
-    if (event == LV_EVENT_PRESSED) {
-        e->user_data = (void *)0;
-        flowPropagateValueLVGLEvent(flowState, 1, 1, e);
-    }
-}
 
 static void event_handler_cb_main_obj0(lv_event_t *e) {
     lv_event_code_t event = lv_event_get_code(e);
@@ -446,34 +422,8 @@ static void event_handler_cb_music_music_vol(lv_event_t *e) {
     }
 }
 
-void create_screen_logo() {
-    void *flowState = getFlowState(0, 0);
-    (void)flowState;
-    lv_obj_t *obj = lv_obj_create(0);
-    objects.logo = obj;
-    lv_obj_set_pos(obj, 0, 0);
-    lv_obj_set_size(obj, 320, 240);
-    lv_obj_add_event_cb(obj, event_handler_cb_logo_logo, LV_EVENT_ALL, flowState);
-    lv_obj_set_style_bg_color(obj, lv_color_hex(0xffffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    
-    eez_flow_delete_screen_on_unload(SCREEN_ID_LOGO - 1);
-    
-    tick_screen_logo();
-}
-
-void delete_screen_logo() {
-    lv_obj_delete(objects.logo);
-    objects.logo = 0;
-    deletePageFlowState(0);
-}
-
-void tick_screen_logo() {
-    void *flowState = getFlowState(0, 0);
-    (void)flowState;
-}
-
 void create_screen_main() {
-    void *flowState = getFlowState(0, 1);
+    void *flowState = getFlowState(0, 0);
     (void)flowState;
     lv_obj_t *obj = lv_obj_create(0);
     objects.main = obj;
@@ -958,16 +908,16 @@ void delete_screen_main() {
     objects.obj29 = 0;
     objects.obj10 = 0;
     objects.obj30 = 0;
-    deletePageFlowState(1);
+    deletePageFlowState(0);
 }
 
 void tick_screen_main() {
-    void *flowState = getFlowState(0, 1);
+    void *flowState = getFlowState(0, 0);
     (void)flowState;
 }
 
 void create_screen_explorer() {
-    void *flowState = getFlowState(0, 2);
+    void *flowState = getFlowState(0, 1);
     (void)flowState;
     lv_obj_t *obj = lv_obj_create(0);
     objects.explorer = obj;
@@ -984,16 +934,16 @@ void create_screen_explorer() {
 void delete_screen_explorer() {
     lv_obj_delete(objects.explorer);
     objects.explorer = 0;
-    deletePageFlowState(2);
+    deletePageFlowState(1);
 }
 
 void tick_screen_explorer() {
-    void *flowState = getFlowState(0, 2);
+    void *flowState = getFlowState(0, 1);
     (void)flowState;
 }
 
 void create_screen_usb_disk() {
-    void *flowState = getFlowState(0, 3);
+    void *flowState = getFlowState(0, 2);
     (void)flowState;
     lv_obj_t *obj = lv_obj_create(0);
     objects.usb_disk = obj;
@@ -1010,16 +960,16 @@ void create_screen_usb_disk() {
 void delete_screen_usb_disk() {
     lv_obj_delete(objects.usb_disk);
     objects.usb_disk = 0;
-    deletePageFlowState(3);
+    deletePageFlowState(2);
 }
 
 void tick_screen_usb_disk() {
-    void *flowState = getFlowState(0, 3);
+    void *flowState = getFlowState(0, 2);
     (void)flowState;
 }
 
 void create_screen_burner() {
-    void *flowState = getFlowState(0, 4);
+    void *flowState = getFlowState(0, 3);
     (void)flowState;
     lv_obj_t *obj = lv_obj_create(0);
     objects.burner = obj;
@@ -1293,16 +1243,16 @@ void delete_screen_burner() {
     objects.burner_status = 0;
     objects.obj11 = 0;
     objects.obj12 = 0;
-    deletePageFlowState(4);
+    deletePageFlowState(3);
 }
 
 void tick_screen_burner() {
-    void *flowState = getFlowState(0, 4);
+    void *flowState = getFlowState(0, 3);
     (void)flowState;
 }
 
 void create_screen_about() {
-    void *flowState = getFlowState(0, 5);
+    void *flowState = getFlowState(0, 4);
     (void)flowState;
     lv_obj_t *obj = lv_obj_create(0);
     objects.about = obj;
@@ -1405,16 +1355,16 @@ void delete_screen_about() {
     objects.obj36 = 0;
     objects.obj37 = 0;
     objects.obj38 = 0;
-    deletePageFlowState(5);
+    deletePageFlowState(4);
 }
 
 void tick_screen_about() {
-    void *flowState = getFlowState(0, 5);
+    void *flowState = getFlowState(0, 4);
     (void)flowState;
 }
 
 void create_screen_todo() {
-    void *flowState = getFlowState(0, 6);
+    void *flowState = getFlowState(0, 5);
     (void)flowState;
     lv_obj_t *obj = lv_obj_create(0);
     objects.todo = obj;
@@ -1431,16 +1381,16 @@ void create_screen_todo() {
 void delete_screen_todo() {
     lv_obj_delete(objects.todo);
     objects.todo = 0;
-    deletePageFlowState(6);
+    deletePageFlowState(5);
 }
 
 void tick_screen_todo() {
-    void *flowState = getFlowState(0, 6);
+    void *flowState = getFlowState(0, 5);
     (void)flowState;
 }
 
 void create_screen_ai_chatbot() {
-    void *flowState = getFlowState(0, 7);
+    void *flowState = getFlowState(0, 6);
     (void)flowState;
     lv_obj_t *obj = lv_obj_create(0);
     objects.ai_chatbot = obj;
@@ -1532,16 +1482,16 @@ void delete_screen_ai_chatbot() {
     objects.obj39 = 0;
     objects.ai_chat_emoji = 0;
     objects.ai_chat_text = 0;
-    deletePageFlowState(7);
+    deletePageFlowState(6);
 }
 
 void tick_screen_ai_chatbot() {
-    void *flowState = getFlowState(0, 7);
+    void *flowState = getFlowState(0, 6);
     (void)flowState;
 }
 
 void create_screen_weather() {
-    void *flowState = getFlowState(0, 8);
+    void *flowState = getFlowState(0, 7);
     (void)flowState;
     lv_obj_t *obj = lv_obj_create(0);
     objects.weather = obj;
@@ -1558,16 +1508,16 @@ void create_screen_weather() {
 void delete_screen_weather() {
     lv_obj_delete(objects.weather);
     objects.weather = 0;
-    deletePageFlowState(8);
+    deletePageFlowState(7);
 }
 
 void tick_screen_weather() {
-    void *flowState = getFlowState(0, 8);
+    void *flowState = getFlowState(0, 7);
     (void)flowState;
 }
 
 void create_screen_wifi_setting() {
-    void *flowState = getFlowState(0, 9);
+    void *flowState = getFlowState(0, 8);
     (void)flowState;
     lv_obj_t *obj = lv_obj_create(0);
     objects.wifi_setting = obj;
@@ -1715,16 +1665,16 @@ void delete_screen_wifi_setting() {
     objects.wifi_pwd = 0;
     objects.obj13 = 0;
     objects.keyboard = 0;
-    deletePageFlowState(9);
+    deletePageFlowState(8);
 }
 
 void tick_screen_wifi_setting() {
-    void *flowState = getFlowState(0, 9);
+    void *flowState = getFlowState(0, 8);
     (void)flowState;
 }
 
 void create_screen_weather_view() {
-    void *flowState = getFlowState(0, 10);
+    void *flowState = getFlowState(0, 9);
     (void)flowState;
     lv_obj_t *obj = lv_obj_create(0);
     objects.weather_view = obj;
@@ -1824,16 +1774,16 @@ void delete_screen_weather_view() {
     objects.weather_city = 0;
     objects.weather_temperature = 0;
     objects.weather_status = 0;
-    deletePageFlowState(10);
+    deletePageFlowState(9);
 }
 
 void tick_screen_weather_view() {
-    void *flowState = getFlowState(0, 10);
+    void *flowState = getFlowState(0, 9);
     (void)flowState;
 }
 
 void create_screen_music() {
-    void *flowState = getFlowState(0, 11);
+    void *flowState = getFlowState(0, 10);
     (void)flowState;
     lv_obj_t *obj = lv_obj_create(0);
     objects.music = obj;
@@ -2046,11 +1996,11 @@ void delete_screen_music() {
     objects.obj44 = 0;
     objects.music_dropdown = 0;
     objects.music_vol = 0;
-    deletePageFlowState(11);
+    deletePageFlowState(10);
 }
 
 void tick_screen_music() {
-    void *flowState = getFlowState(0, 11);
+    void *flowState = getFlowState(0, 10);
     (void)flowState;
     {
         bool new_val = evalBooleanProperty(flowState, 2, 3, "Failed to evaluate Hidden flag");
@@ -2121,13 +2071,12 @@ void tick_screen_music() {
 }
 
 
-static const char *screen_names[] = { "logo", "main", "explorer", "usbDisk", "burner", "about", "todo", "ai_chatbot", "weather", "wifi_setting", "weather_view", "music" };
-static const char *object_names[] = { "logo", "main", "explorer", "usb_disk", "burner", "about", "todo", "ai_chatbot", "weather", "wifi_setting", "weather_view", "music", "obj0", "obj1", "obj2", "obj3", "obj4", "obj5", "obj6", "obj7", "obj8", "obj9", "obj10", "obj11", "obj12", "wifi_ssid", "wifi_pwd", "obj13", "keyboard", "obj14", "obj15", "obj16", "obj17", "obj18", "obj19", "music_dropdown", "music_vol", "obj20", "obj21", "obj22", "obj23", "obj24", "obj25", "obj26", "obj27", "obj28", "obj29", "obj30", "obj31", "flm_file_name", "hex_file_name", "hex_check_sum", "hex_md5", "success_count", "burner_status", "obj32", "obj33", "obj34", "obj35", "obj36", "obj37", "obj38", "obj39", "ai_chat_emoji", "ai_chat_text", "weather_img", "weather_city", "weather_temperature", "weather_status", "music_bk_img", "obj40", "music_vol_text", "music_play_pause_text", "obj41", "obj42", "obj43", "obj44" };
+static const char *screen_names[] = { "main", "explorer", "usbDisk", "burner", "about", "todo", "ai_chatbot", "weather", "wifi_setting", "weather_view", "music" };
+static const char *object_names[] = { "main", "explorer", "usb_disk", "burner", "about", "todo", "ai_chatbot", "weather", "wifi_setting", "weather_view", "music", "obj0", "obj1", "obj2", "obj3", "obj4", "obj5", "obj6", "obj7", "obj8", "obj9", "obj10", "obj11", "obj12", "wifi_ssid", "wifi_pwd", "obj13", "keyboard", "obj14", "obj15", "obj16", "obj17", "obj18", "obj19", "music_dropdown", "music_vol", "obj20", "obj21", "obj22", "obj23", "obj24", "obj25", "obj26", "obj27", "obj28", "obj29", "obj30", "obj31", "flm_file_name", "hex_file_name", "hex_check_sum", "hex_md5", "success_count", "burner_status", "obj32", "obj33", "obj34", "obj35", "obj36", "obj37", "obj38", "obj39", "ai_chat_emoji", "ai_chat_text", "weather_img", "weather_city", "weather_temperature", "weather_status", "music_bk_img", "obj40", "music_vol_text", "music_play_pause_text", "obj41", "obj42", "obj43", "obj44" };
 
 
 typedef void (*create_screen_func_t)();
 create_screen_func_t create_screen_funcs[] = {
-    create_screen_logo,
     create_screen_main,
     create_screen_explorer,
     create_screen_usb_disk,
@@ -2149,7 +2098,6 @@ void create_screen_by_id(enum ScreensEnum screenId) {
 
 typedef void (*delete_screen_func_t)();
 delete_screen_func_t delete_screen_funcs[] = {
-    delete_screen_logo,
     delete_screen_main,
     delete_screen_explorer,
     delete_screen_usb_disk,
@@ -2171,7 +2119,6 @@ void delete_screen_by_id(enum ScreensEnum screenId) {
 
 typedef void (*tick_screen_func_t)();
 tick_screen_func_t tick_screen_funcs[] = {
-    tick_screen_logo,
     tick_screen_main,
     tick_screen_explorer,
     tick_screen_usb_disk,
@@ -2202,5 +2149,5 @@ void create_screens() {
     lv_theme_t *theme = lv_theme_default_init(dispp, lv_palette_main(LV_PALETTE_BLUE), lv_palette_main(LV_PALETTE_RED), true, LV_FONT_DEFAULT);
     lv_disp_set_theme(dispp, theme);
     
-    create_screen_logo();
+    create_screen_main();
 }

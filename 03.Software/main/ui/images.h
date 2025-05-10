@@ -7,8 +7,6 @@
 extern "C" {
 #endif
 
-extern const lv_img_dsc_t img_stick_man_fight;
-extern const lv_img_dsc_t img_stick_man_fight2;
 extern const lv_img_dsc_t img_background;
 extern const lv_img_dsc_t img_chip_64x64;
 extern const lv_img_dsc_t img_folder_64x64;
@@ -87,7 +85,7 @@ typedef struct _ext_img_desc_t {
 } ext_img_desc_t;
 #endif
 
-extern const ext_img_desc_t images[71];
+extern const ext_img_desc_t images[69];
 
 
 #ifdef __cplusplus
