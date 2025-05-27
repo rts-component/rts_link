@@ -2135,6 +2135,8 @@ CONFIG_ESP_SWD_BOOT_PIN=-1
 # CONFIG_ESP_SWD_HAS_LED is not set
 # end of SWD host driver for ESP32
 
+# CONFIG_CHERRYUSB is not set
+
 #
 # Audio playback
 #
