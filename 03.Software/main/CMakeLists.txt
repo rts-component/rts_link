@@ -17,6 +17,7 @@ idf_component_register(
     "burner.c"
     "program_tool.c"
     "wifi_station.c"
+    "cherryUSB_msc.c"
     INCLUDE_DIRS 
     "."
     "driver"

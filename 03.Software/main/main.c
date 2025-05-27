@@ -12,12 +12,16 @@ static const char *TAG = "main";
 #define TASK_LVGL_EEZ_STACK_SIZE (8 * 1024)
 #define TASK_LVGL_EEZ_PRIO       (10)
 
+void cherryUSB_msc_init(void);
+
 void app_main(void)
 {
     driver_iic_init();
     pca9557_init();
     lvgl_helper();
-    driver_sdcard_init();
+    //driver_sdcard_init();
+    cherryUSB_msc_init();
+
     wifi_station_init();
 
     esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
