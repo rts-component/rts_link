@@ -2,7 +2,6 @@
 #include "images.h"
 #include "screens.h"
 #include "eez-flow.h"
-#include "driver_usb_sdcard.h"
 #include "vars.h"
 
 static bool usb_disk_exit = false;
@@ -28,6 +27,8 @@ static void usb_sdcard_status_cb(bool status)
     }
     last_status = status;
 }
+void cherryUSB_msc_init(void);
+void cherryUSB_msc_deinit(void);
 void action_usb_disk_loaded(lv_event_t *e)
 {
     lv_obj_t *obj = lv_event_get_target(e);
@@ -35,12 +36,14 @@ void action_usb_disk_loaded(lv_event_t *e)
     lv_gif_set_src(gif_obj, &img_file_transfer_320x240);
     lv_obj_set_style_align(gif_obj, LV_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    driver_usb_sdcard_init(usb_sdcard_status_cb);
+    //driver_usb_sdcard_init(usb_sdcard_status_cb);
+    cherryUSB_msc_init();
 }
 
 void action_usb_disk_unloaded(lv_event_t *e)
 {
-    driver_usb_sdcard_uninit();
+    //driver_usb_sdcard_uninit();
+    cherryUSB_msc_deinit();
 }
 
 void action_usb_disk_pressed(lv_event_t *e)

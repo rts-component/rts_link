@@ -42,5 +42,5 @@ void file_explorer_show(char *path)
 
 void action_explorer_loaded(lv_event_t *e)
 {
-    file_explorer_show("A:/data");
+    file_explorer_show("A:/sdcard");
 }

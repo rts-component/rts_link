@@ -1,49 +1,18 @@
 #include "driver_sdcard.h"
-#include <errno.h>
-#include <dirent.h>
-#include <stdlib.h>
-#include "sdkconfig.h"
-#include "esp_console.h"
+#include "esp_vfs_fat.h"
+#include "esp_log.h"
 #include "esp_check.h"
-#include "esp_partition.h"
-#include "driver/gpio.h"
-#include "tinyusb.h"
-#include "tusb_msc_storage.h"
-#ifdef CONFIG_EXAMPLE_STORAGE_MEDIA_SDMMC
-#include "diskio_impl.h"
-#include "diskio_sdmmc.h"
-#if CONFIG_EXAMPLE_SD_PWR_CTRL_LDO_INTERNAL_IO
-#include "sd_pwr_ctrl_by_on_chip_ldo.h"
-#endif // CONFIG_EXAMPLE_SD_PWR_CTRL_LDO_INTERNAL_IO
-#endif
 
-static const char *TAG = "driver_sdcard";
 
-#define BASE_PATH "/data" // base path to mount the partition
-static bool is_inited = false;
 
-#ifdef CONFIG_EXAMPLE_STORAGE_MEDIA_SPIFLASH
-static esp_err_t
-storage_init_spiflash(wl_handle_t *wl_handle)
-{
-    ESP_LOGI(TAG, "Initializing wear levelling");
+#define TAG         "driver_sdcard"
 
-    const esp_partition_t *data_partition = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_FAT, NULL);
-    if(data_partition == NULL)
-    {
-        ESP_LOGE(TAG, "Failed to find FATFS partition. Check the partition table.");
-        return ESP_ERR_NOT_FOUND;
-    }
+static sdmmc_card_t *sd_card = NULL;
 
-    return wl_mount(data_partition, wl_handle);
-}
-#else // CONFIG_EXAMPLE_STORAGE_MEDIA_SPIFLASH
-static esp_err_t
-storage_init_sdmmc(sdmmc_card_t **card)
+esp_err_t driver_sdcard_init(void)
 {
     esp_err_t ret = ESP_OK;
     bool host_init = false;
-    sdmmc_card_t *sd_card;
 
     ESP_LOGI(TAG, "Initializing SDCard");
 
@@ -118,8 +87,31 @@ storage_init_sdmmc(sdmmc_card_t **card)
 
     // Card has been initialized, print its properties
     sdmmc_card_print_info(stdout, sd_card);
-    *card = sd_card;
 
+    esp_vfs_fat_sdmmc_mount_config_t mount_config = {
+#ifdef CONFIG_EXAMPLE_FORMAT_IF_MOUNT_FAILED
+        .format_if_mount_failed = true,
+#else
+        .format_if_mount_failed = true,
+#endif // EXAMPLE_FORMAT_IF_MOUNT_FAILED
+        .max_files = 5,
+        .allocation_unit_size = 16 * 1024};
+
+    ret = esp_vfs_fat_sdmmc_mount(MOUNT_POINT, &host, &slot_config, &mount_config, &sd_card);
+    if(ret != ESP_OK)
+    {
+        if(ret == ESP_FAIL)
+        {
+            ESP_LOGE(TAG, "Failed to mount filesystem. "
+                          "If you want the card to be formatted, set the EXAMPLE_FORMAT_IF_MOUNT_FAILED menuconfig option.");
+        }
+        else
+        {
+            ESP_LOGE(TAG, "Failed to initialize the card (%s). "
+                          "Make sure SD card lines have pull-up resistors in place.",
+                     esp_err_to_name(ret));
+        }
+    }
     return ESP_OK;
 
 clean:
@@ -145,69 +137,8 @@ clean:
 #endif // CONFIG_EXAMPLE_SD_PWR_CTRL_LDO_INTERNAL_IO
     return ret;
 }
-#endif // CONFIG_EXAMPLE_STORAGE_MEDIA_SPIFLASH
 
-void driver_sdcard_init(void)
+sdmmc_card_t *driver_sdcard_get_card(void)
 {
-    if(is_inited)
-    {
-        ESP_LOGW(TAG, "driver_sdcard_init has already been initialized");
-        return;
-    }
-
-    ESP_LOGI(TAG, "Initializing storage...");
-
-#ifdef CONFIG_EXAMPLE_STORAGE_MEDIA_SPIFLASH
-    static wl_handle_t wl_handle = WL_INVALID_HANDLE;
-    ESP_ERROR_CHECK(storage_init_spiflash(&wl_handle));
-
-    const tinyusb_msc_spiflash_config_t config_spi = {
-        .wl_handle = wl_handle,
-        .callback_mount_changed = storage_mount_changed_cb, /* First way to register the callback. This is while initializing the storage. */
-        .mount_config.max_files = 5,
-    };
-    ESP_ERROR_CHECK(tinyusb_msc_storage_init_spiflash(&config_spi));
-    ESP_ERROR_CHECK(tinyusb_msc_register_callback(TINYUSB_MSC_EVENT_MOUNT_CHANGED, storage_mount_changed_cb)); /* Other way to register the callback i.e. registering using separate API. If the callback had been already registered, it will be overwritten. */
-#else                                                                                                          // CONFIG_EXAMPLE_STORAGE_MEDIA_SPIFLASH
-    static sdmmc_card_t *card = NULL;
-    ESP_ERROR_CHECK(storage_init_sdmmc(&card));
-
-    const tinyusb_msc_sdmmc_config_t config_sdmmc = {
-        .card = card,
-        .callback_mount_changed = NULL, /* First way to register the callback. This is while initializing the storage. */
-        .mount_config.max_files = 5,
-    };
-    ESP_ERROR_CHECK(tinyusb_msc_storage_init_sdmmc(&config_sdmmc));
-#endif                                                                                                         // CONFIG_EXAMPLE_STORAGE_MEDIA_SPIFLASH
-
-    // mounted in the app by default
-    ESP_ERROR_CHECK(tinyusb_msc_storage_mount(BASE_PATH));
-
-    is_inited = true;
-
-    
-    // test: List all the files in this directory
-    ESP_LOGI(TAG, "\nls command output:");
-    struct dirent *d;
-    DIR *dh = opendir(BASE_PATH);
-    if(!dh)
-    {
-        if(errno == ENOENT)
-        {
-            // If the directory is not found
-            ESP_LOGE(TAG, "Directory doesn't exist %s", BASE_PATH);
-        }
-        else
-        {
-            // If the directory is not readable then throw error and exit
-            ESP_LOGE(TAG, "Unable to read directory %s", BASE_PATH);
-        }
-        return;
-    }
-    // While the next entry is not readable we will print directory files
-    while((d = readdir(dh)) != NULL)
-    {
-        printf("%s\n", d->d_name);
-    }
-        
+    return sd_card;
 }

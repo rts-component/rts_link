@@ -11,10 +11,11 @@ static uint16_t success_count = 0;
 #include "esp_vfs.h"
 #include "esp_vfs_fat.h"
 #include "sdkconfig.h"
+#include "driver_sdcard.h"
 
-const char *base_path = "/data";
-const char *directory = "/data/firmware/";
-const char *file_path = "/data/firmware/readme.txt";
+const char *base_path = MOUNT_POINT;
+const char *directory = MOUNT_POINT"/firmware/";
+const char *file_path = MOUNT_POINT"/firmware/readme.txt";
 
 static void create_readme_txt(void)
 {

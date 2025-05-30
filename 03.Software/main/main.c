@@ -19,8 +19,9 @@ void app_main(void)
     driver_iic_init();
     pca9557_init();
     lvgl_helper();
-    //driver_sdcard_init();
-    cherryUSB_msc_init();
+    driver_sdcard_init();
+    
+    //cherryUSB_msc_init();
 
     wifi_station_init();
 

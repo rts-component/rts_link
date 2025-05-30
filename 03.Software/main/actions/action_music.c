@@ -12,6 +12,7 @@
 #include "audio_player.h"
 #include "driver_pca9557.h"
 #include "esp_lvgl_port.h"
+#include "driver_sdcard.h"
 
 static const char *TAG = "action_music";
 
@@ -54,7 +55,7 @@ void action_music_loaded(lv_event_t *e)
     // timer
     timer = lv_timer_create(action_music_timer_cb, 5000, NULL);
 
-    DIR *dir = opendir("/data/music/");
+    DIR *dir = opendir(MOUNT_POINT"/music/");
     if(dir == NULL)
     {
         ESP_LOGE(TAG, "Failed to open directory");
@@ -99,7 +100,7 @@ static void play_index(uint32_t selected_index)
     char path[128];
     lv_dropdown_set_selected(objects.music_dropdown, selected_index);
     lv_dropdown_get_selected_str(objects.music_dropdown, filename, sizeof(filename));
-    lv_snprintf(path, sizeof(path), "/data/music/%s", filename);
+    lv_snprintf(path, sizeof(path), MOUNT_POINT"/music/%s", filename);
     ESP_LOGI(TAG, "Playing '%s'", path);
     FILE *fp = fopen(path, "rb");
     if(fp)
