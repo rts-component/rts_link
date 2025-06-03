@@ -512,10 +512,10 @@ static void browser_file_event_handler(lv_event_t * e)
             show_dir(obj, (char *)file_name);
         }
         else {
-            if(lv_strcmp(str_fn, "..") != 0) {
+            //if(lv_strcmp(str_fn, "..") != 0) {
                 explorer->sel_fn = str_fn;
                 lv_obj_send_event(obj, LV_EVENT_VALUE_CHANGED, NULL);
-            }
+            //}
         }
     }
     else if(code == LV_EVENT_SIZE_CHANGED) {
@@ -604,8 +604,9 @@ static void show_dir(lv_obj_t * obj, const char * path)
     lv_label_set_text_fmt(explorer->path_label, LV_SYMBOL_EYE_OPEN" %s", path);
 
     size_t current_path_len = lv_strlen(explorer->current_path);
-    if((*((explorer->current_path) + current_path_len) != '/') && (current_path_len < LV_FILE_EXPLORER_PATH_MAX_LEN)) {
-        *((explorer->current_path) + current_path_len) = '/';
+    if((*((explorer->current_path) + current_path_len) != '/') && ((current_path_len + 1)< LV_FILE_EXPLORER_PATH_MAX_LEN)) {
+         *((explorer->current_path) + current_path_len) = '/';
+         *((explorer->current_path) + current_path_len + 1) = '\0';
     }
 }
 
