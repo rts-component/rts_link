@@ -192,7 +192,7 @@ static void usbd_event_handler(uint8_t busid, uint8_t event)
 
 static struct usbd_interface intf0;
 
-static void msc_init(uint8_t busid, uintptr_t reg_base)
+static void msc_init(uint8_t busid, uintptr_t reg_base,void (*event_handler)(uint8_t busid, uint8_t event))
 {
 #ifdef CONFIG_USBDEV_ADVANCE_DESC
     usbd_desc_register(busid, &msc_ram_descriptor);
@@ -201,7 +201,7 @@ static void msc_init(uint8_t busid, uintptr_t reg_base)
 #endif
     usbd_add_interface(busid, usbd_msc_init_intf(busid, &intf0, MSC_OUT_EP, MSC_IN_EP));
 
-    usbd_initialize(busid, reg_base, usbd_event_handler);
+    usbd_initialize(busid, reg_base, event_handler);
 }
 
 #if defined(CONFIG_USBDEV_MSC_POLLING)
@@ -215,12 +215,12 @@ void msc_ram_polling(uint8_t busid)
 
 sdmmc_card_t *g_sd_card = NULL;
 
-void cherryUSB_msc_init(void)
+void cherryUSB_msc_init(void (*event_handler)(uint8_t busid, uint8_t event))
 {
     g_sd_card = driver_sdcard_get_card();
     if(g_sd_card)
     {
-        msc_init(0, ESP_USBD_BASE);
+        msc_init(0, ESP_USBD_BASE,event_handler? event_handler : usbd_event_handler);
     }
 }
 

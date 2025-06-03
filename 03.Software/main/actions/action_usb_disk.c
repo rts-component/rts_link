@@ -3,6 +3,7 @@
 #include "screens.h"
 #include "eez-flow.h"
 #include "vars.h"
+#include "cherryUSB_msc.h"
 
 static bool usb_disk_exit = false;
 
@@ -16,19 +17,33 @@ void set_var_usb_disk_exit(bool value)
     usb_disk_exit = value;
 }
 
-static void usb_sdcard_status_cb(bool status)
+static void usbd_event_handler(uint8_t busid, uint8_t event)
 {
-    static bool last_status = false;
-
-    if(last_status && (!status))
+    switch(event)
     {
-        last_status = false;
-        set_var_usb_disk_exit(true);
+    case USBD_EVENT_RESET:
+        break;
+    case USBD_EVENT_CONNECTED:
+        break;
+    case USBD_EVENT_DISCONNECTED:
+        break;
+    case USBD_EVENT_RESUME:
+        break;
+    case USBD_EVENT_SUSPEND:
+    set_var_usb_disk_exit(true);
+        break;
+    case USBD_EVENT_CONFIGURED:
+        break;
+    case USBD_EVENT_SET_REMOTE_WAKEUP:
+        break;
+    case USBD_EVENT_CLR_REMOTE_WAKEUP:
+        break;
+
+    default:
+        break;
     }
-    last_status = status;
 }
-void cherryUSB_msc_init(void);
-void cherryUSB_msc_deinit(void);
+
 void action_usb_disk_loaded(lv_event_t *e)
 {
     lv_obj_t *obj = lv_event_get_target(e);
@@ -37,7 +52,7 @@ void action_usb_disk_loaded(lv_event_t *e)
     lv_obj_set_style_align(gif_obj, LV_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     //driver_usb_sdcard_init(usb_sdcard_status_cb);
-    cherryUSB_msc_init();
+    cherryUSB_msc_init(usbd_event_handler);
 }
 
 void action_usb_disk_unloaded(lv_event_t *e)
