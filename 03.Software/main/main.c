@@ -21,8 +21,6 @@ void app_main(void)
     lvgl_helper();
     driver_sdcard_init();
     
-    //cherryUSB_msc_init();
-
     wifi_station_init();
 
     esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");

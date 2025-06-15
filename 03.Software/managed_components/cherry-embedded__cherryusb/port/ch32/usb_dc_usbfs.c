@@ -10,10 +10,6 @@
 #error "usb fs do not support hs"
 #endif
 
-#ifndef USBD_IRQHandler
-#define USBD_IRQHandler OTG_FS_IRQHandler //use actual usb irq name instead
-#endif
-
 #ifndef USB_NUM_BIDIR_ENDPOINTS
 #define USB_NUM_BIDIR_ENDPOINTS 8
 #endif
@@ -48,8 +44,6 @@ struct ch32_usbfs_udc {
 
 volatile bool ep0_rx_data_toggle;
 volatile bool ep0_tx_data_toggle;
-
-void USBD_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 
 __WEAK void usb_dc_low_level_init(void)
 {
@@ -262,7 +256,7 @@ int usbd_ep_start_read(uint8_t busid, const uint8_t ep, uint8_t *data, uint32_t 
     return 0;
 }
 
-void USBD_IRQHandler(void)
+void USBD_IRQHandler(uint8_t busid)
 {
     uint32_t ep_idx = 0, token, write_count, read_count;
     uint8_t intflag = 0;
@@ -272,6 +266,9 @@ void USBD_IRQHandler(void)
     if (intflag & USBFS_UIF_TRANSFER) {
         token = USBFS_DEVICE->INT_ST & USBFS_UIS_TOKEN_MASK;
         ep_idx = USBFS_DEVICE->INT_ST & USBFS_UIS_ENDP_MASK;
+
+        USBFS_DEVICE->INT_FG = USBFS_UIF_TRANSFER;
+
         switch (token) {
             case USBFS_UIS_TOKEN_SETUP:
                 USB_SET_RX_CTRL(ep_idx, USBFS_UEP_R_RES_NAK);
@@ -377,8 +374,9 @@ void USBD_IRQHandler(void)
                 break;
         }
 
-        USBFS_DEVICE->INT_FG = USBFS_UIF_TRANSFER;
     } else if (intflag & USBFS_UIF_BUS_RST) {
+        USBFS_DEVICE->INT_FG = USBFS_UIF_BUS_RST;
+
         USBFS_DEVICE->UEP0_TX_LEN = 0;
         USBFS_DEVICE->UEP0_TX_CTRL = USBFS_UEP_T_RES_NAK;
         USBFS_DEVICE->UEP0_RX_CTRL = USBFS_UEP_R_RES_NAK;
@@ -396,8 +394,6 @@ void USBD_IRQHandler(void)
         usbd_event_reset_handler(0);
         USB_SET_DMA(ep_idx, (uint32_t)&g_ch32_usbfs_udc.setup);
         USB_SET_RX_CTRL(ep_idx, USBFS_UEP_R_RES_ACK);
-
-        USBFS_DEVICE->INT_FG |= USBFS_UIF_BUS_RST;
     } else if (intflag & USBFS_UIF_SUSPEND) {
         if (USBFS_DEVICE->MIS_ST & USBFS_UMS_SUSPEND) {
         } else {
@@ -406,4 +402,11 @@ void USBD_IRQHandler(void)
     } else {
         USBFS_DEVICE->INT_FG = intflag;
     }
+}
+
+void OTG_FS_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+void OTG_FS_IRQHandler(void)
+{
+    extern void USBD_IRQHandler(uint8_t busid);
+    USBD_IRQHandler(0);
 }
