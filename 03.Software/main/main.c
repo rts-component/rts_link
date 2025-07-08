@@ -5,6 +5,7 @@
 #include "wifi_station.h"
 #include "esp_netif_sntp.h"
 #include "esp_log.h"
+#include "cherry_usb_cfg.h"
 
 static const char *TAG = "main";
 
@@ -27,4 +28,5 @@ void app_main(void)
     esp_netif_sntp_init(&config);
 
     xTaskCreate(lvgl_helper_eez_task, TASK_LVGL_EEZ_NAME, TASK_LVGL_EEZ_STACK_SIZE, NULL, TASK_LVGL_EEZ_PRIO, NULL);
+    cherry_usb_task_create();
 }

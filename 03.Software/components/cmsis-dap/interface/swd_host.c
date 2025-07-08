@@ -121,7 +121,6 @@ uint8_t swd_init(void)
     //       cause problems on re-init.  This needs to be investigated
     //       and fixed.
     DAP_Setup();
-    PORT_SWD_SETUP();
     return 1;
 }
 
@@ -852,7 +851,7 @@ uint8_t swd_init_debug(void)
             vTaskDelay(pdMS_TO_TICKS(20));
             do_abort = 0;
         }
-        swd_init();
+        //swd_init();
 
         if (!JTAG2SWD()) {
             ESP_LOGE(DAP_TAG, "JTAG2SWD fail");
@@ -921,7 +920,7 @@ void swd_set_target_reset(uint8_t asserted)
 {
     if(asserted)
     {
-        swd_write_word(0xE000ED0C, 0x05FA0004);//软件复位
+        //swd_write_word(0xE000ED0C, 0x05FA0004);//软件复位
         PIN_nRESET_OUT(0);//硬件复位
     }
     else

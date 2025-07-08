@@ -1,4 +1,4 @@
-file(GLOB_RECURSE SRC_CMSIS_DAP ${CMAKE_SOURCE_DIR} "cmsis-dap/*.c" "interface/*.c")
+file(GLOB_RECURSE SRC_CMSIS_DAP ${CMAKE_SOURCE_DIR} "cmsis-dap/*.c" "interface/*.c" "config/*.c")
 idf_component_register(
 	SRCS
 	${SRC_CMSIS_DAP}

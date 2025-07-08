@@ -235,6 +235,7 @@ int usbd_msc_sector_read(uint8_t busid, uint8_t lun, uint32_t sector, uint8_t *b
     size_t offset = sector * sector_size;
 
     // ESP_LOGI(TAG, "Reading sector %lu, offset %u, length %lu", sector, offset, length);
+    g_sd_card = driver_sdcard_get_card();
 
     if(sdmmc_read_sectors(g_sd_card, buffer, sector, length / sector_size) != ESP_OK)
     {
@@ -251,6 +252,7 @@ int usbd_msc_sector_write(uint8_t busid, uint8_t lun, uint32_t sector, uint8_t *
     size_t offset = sector * sector_size;
 
     // ESP_LOGI(TAG, "Writing sector %lu, offset %u, length %lu", sector, offset, length);
+    g_sd_card = driver_sdcard_get_card();
 
     if(sdmmc_write_sectors(g_sd_card, buffer, sector, length / sector_size) != ESP_OK)
     {
@@ -262,6 +264,8 @@ int usbd_msc_sector_write(uint8_t busid, uint8_t lun, uint32_t sector, uint8_t *
 
 void usbd_msc_get_cap(uint8_t busid, uint8_t lun, uint32_t *block_num, uint32_t *block_size)
 {
+    g_sd_card = driver_sdcard_get_card();
+    
     *block_size = g_sd_card->csd.sector_size;
     *block_num = g_sd_card->csd.capacity;
 
