@@ -13,6 +13,21 @@
 objects_t objects;
 lv_obj_t *tick_value_change_obj;
 
+static void event_handler_cb_main_main(lv_event_t *e) {
+    lv_event_code_t event = lv_event_get_code(e);
+    void *flowState = lv_event_get_user_data(e);
+    (void)flowState;
+    
+    if (event == LV_EVENT_SCREEN_LOADED) {
+        e->user_data = (void *)0;
+        action_ui_main_loaded(e);
+    }
+    if (event == LV_EVENT_SCREEN_UNLOAD_START) {
+        e->user_data = (void *)0;
+        action_ui_main_unload_start(e);
+    }
+}
+
 static void event_handler_cb_main_obj0(lv_event_t *e) {
     lv_event_code_t event = lv_event_get_code(e);
     void *flowState = lv_event_get_user_data(e);
@@ -154,9 +169,9 @@ static void event_handler_cb_usb_disk_usb_disk(lv_event_t *e) {
         e->user_data = (void *)0;
         action_usb_disk_loaded(e);
     }
-    if (event == LV_EVENT_SCREEN_UNLOADED) {
+    if (event == LV_EVENT_SCREEN_UNLOAD_START) {
         e->user_data = (void *)0;
-        action_usb_disk_unloaded(e);
+        action_usb_disk_unlosd_start(e);
     }
     if (event == LV_EVENT_PRESSED) {
         e->user_data = (void *)0;
@@ -429,6 +444,7 @@ void create_screen_main() {
     objects.main = obj;
     lv_obj_set_pos(obj, 0, 0);
     lv_obj_set_size(obj, 320, 240);
+    lv_obj_add_event_cb(obj, event_handler_cb_main_main, LV_EVENT_ALL, flowState);
     lv_obj_set_scrollbar_mode(obj, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_scroll_dir(obj, LV_DIR_HOR);
     lv_obj_set_scroll_snap_x(obj, LV_SCROLL_SNAP_NONE);

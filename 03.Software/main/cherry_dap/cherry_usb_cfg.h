@@ -21,7 +21,7 @@
 
 #define CMSIS_DAP_INTERFACE_SIZE (9 + 7 + 7)
 
-#define CONFIG_CHERRYDAP_USE_MSC 1
+//#define CONFIG_CHERRYDAP_USE_MSC
 
 #define DAP_INTF_NUM         0
 #define CDC_CTRL_INTF_NUM    1
@@ -64,5 +64,6 @@
                                USBD_WINUSB_DESC_LEN * USBD_WINUSB_ENABLE)
 
 void cherry_usb_task_create(void);
+void cherry_usb_task_delete(void);
 
 #endif

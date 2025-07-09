@@ -33,11 +33,12 @@ static void usbd_event_handler(uint8_t busid, uint8_t event)
 
 
 #include "FreeRTOS.h"
+static TaskHandle_t cherry_usb_task_handle = NULL;
 void cherry_usb_task(void *pvParameters)
 {
     static uint32_t cnt=0;
     cherry_usb_cfg(0, ESP_USBD_BASE);
-    chry_dap_init();
+
     while(1)
     {
         chry_dap_handle();
@@ -52,5 +53,15 @@ void cherry_usb_task(void *pvParameters)
 
 void cherry_usb_task_create(void)
 {
-    xTaskCreatePinnedToCore(cherry_usb_task, "cherry_usb_task", 4*1024, NULL, 5, NULL, 1);
+    xTaskCreatePinnedToCore(cherry_usb_task, "cherry_usb_task", 4*1024, NULL, 5, &cherry_usb_task_handle, 1);
+}
+
+void cherry_usb_task_delete(void)
+{
+    if(cherry_usb_task_handle != NULL)
+    {
+        usbd_deinitialize(0);
+        vTaskDelete(cherry_usb_task_handle);
+        cherry_usb_task_handle = NULL;
+    }
 }

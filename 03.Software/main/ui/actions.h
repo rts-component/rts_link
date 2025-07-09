@@ -8,7 +8,6 @@ extern "C" {
 #endif
 
 extern void action_usb_disk_loaded(lv_event_t * e);
-extern void action_usb_disk_unloaded(lv_event_t * e);
 extern void action_usb_disk_pressed(lv_event_t * e);
 extern void action_explorer_loaded(lv_event_t * e);
 extern void action_ui_burner_loaded(lv_event_t * e);
@@ -24,6 +23,9 @@ extern void action_music_button_pre(lv_event_t * e);
 extern void action_music_button_pause(lv_event_t * e);
 extern void action_music_vol_changed(lv_event_t * e);
 extern void action_music_list_changed(lv_event_t * e);
+extern void action_ui_main_loaded(lv_event_t * e);
+extern void action_ui_main_unload_start(lv_event_t * e);
+extern void action_usb_disk_unlosd_start(lv_event_t * e);
 
 
 #ifdef __cplusplus

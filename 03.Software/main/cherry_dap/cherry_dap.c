@@ -402,10 +402,10 @@ void chry_dap_handle(void)
     }
 }
 
-void chry_dap_init(void)
-{
-    DAP_Setup();
-}
+// void chry_dap_init(void)
+// {
+//     DAP_Setup();
+// }
 
 
 

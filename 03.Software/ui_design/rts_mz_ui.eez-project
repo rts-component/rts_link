@@ -130,15 +130,6 @@
       "implementationType": "native"
     },
     {
-      "objID": "1e0c2e99-ad39-4a9c-c64e-230e56363d84",
-      "components": [],
-      "connectionLines": [],
-      "localVariables": [],
-      "userProperties": [],
-      "name": "usbDisk_unloaded",
-      "implementationType": "native"
-    },
-    {
       "objID": "b8f86026-9036-44b4-a453-14583020e3b8",
       "components": [],
       "connectionLines": [],
@@ -272,6 +263,33 @@
       "userProperties": [],
       "name": "music_list_changed",
       "implementationType": "native"
+    },
+    {
+      "objID": "c9407937-bd3e-4527-c273-154aa251bbd6",
+      "components": [],
+      "connectionLines": [],
+      "localVariables": [],
+      "userProperties": [],
+      "name": "ui_main_loaded",
+      "implementationType": "native"
+    },
+    {
+      "objID": "915e9caa-518f-4539-a901-142143f1232c",
+      "components": [],
+      "connectionLines": [],
+      "localVariables": [],
+      "userProperties": [],
+      "name": "ui_main_unload_start",
+      "implementationType": "native"
+    },
+    {
+      "objID": "23cd4a31-6f19-4646-d9b2-f715c9c1df97",
+      "components": [],
+      "connectionLines": [],
+      "localVariables": [],
+      "userProperties": [],
+      "name": "usbDisk_unlosd_start",
+      "implementationType": "native"
     }
   ],
   "userPages": [
@@ -294,7 +312,22 @@
             "childStyles": []
           },
           "timeline": [],
-          "eventHandlers": [],
+          "eventHandlers": [
+            {
+              "objID": "feb94033-6280-47bf-ded2-251898a1626c",
+              "eventName": "SCREEN_LOADED",
+              "handlerType": "action",
+              "action": "ui_main_loaded",
+              "userData": 0
+            },
+            {
+              "objID": "e1ad7638-e9fb-4ec0-b61c-1f9609946ef6",
+              "eventName": "SCREEN_UNLOAD_START",
+              "handlerType": "action",
+              "action": "ui_main_unload_start",
+              "userData": 0
+            }
+          ],
           "leftUnit": "px",
           "topUnit": "px",
           "widthUnit": "px",
@@ -2469,10 +2502,10 @@
               "userData": 0
             },
             {
-              "objID": "0e117e32-848c-4922-893c-db70ebcc5f7d",
-              "eventName": "SCREEN_UNLOADED",
+              "objID": "34283e42-714b-4655-a37e-b750ab11292e",
+              "eventName": "SCREEN_UNLOAD_START",
               "handlerType": "action",
-              "action": "usbDisk_unloaded",
+              "action": "usbDisk_unlosd_start",
               "userData": 0
             },
             {
