@@ -42,12 +42,6 @@ void cherry_usb_task(void *pvParameters)
     while(1)
     {
         chry_dap_handle();
-        cnt++;
-        if(cnt >= 5000)
-        {
-            cnt = 0;
-            vTaskDelay(1);
-        }
     }
 }
 
