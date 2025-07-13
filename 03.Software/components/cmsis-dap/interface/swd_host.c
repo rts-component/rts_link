@@ -687,16 +687,21 @@ uint8_t IRAM_ATTR swd_write_core_register(uint32_t n, uint32_t val)
 
 uint8_t IRAM_ATTR swd_wait_until_halted(void)
 {
+    uint32_t val;
     // Wait for target to stop
-    uint32_t val, i, timeout = MAX_TIMEOUT;
+    //uint32_t val, i, timeout = MAX_TIMEOUT*2;
+    //for(i = 0; i < timeout; i++)
 
-    for(i = 0; i < timeout; i++) {
+    while(1)
+    {
         vTaskDelay(1);
-        if (!swd_read_word(DBG_HCSR, &val)) {
-            //return 0;
+        if(!swd_read_word(DBG_HCSR, &val))
+        {
+            return 0;
         }
 
-        if (val & S_HALT) {
+        if(val & S_HALT)
+        {
             return 1;
         }
     }

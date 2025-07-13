@@ -474,37 +474,37 @@ static prog_tool_err_t start_download(void const *handle)
     }
 
     // erase sectors or chip
-    bool try_erase_chip = false;
-    for (uint32_t addr = 0; addr < pt->ihex->segments->data_size; addr += pt->flashDevice.sectors[0].szSector)
-    {
-        ESP_LOGI(TAG, "erase Sector  addr:0x%08lX  Size:%ld", pt->ihex->segments->adr_start + addr, pt->flashDevice.sectors[0].szSector);
-        if (0 != target_flash_erase_sector(&pt->algo, pt->ihex->segments->adr_start + addr))
-        {
-            ESP_LOGE(TAG, "erase sector failed");
-            try_erase_chip = true;
-            goto try_to_erase_chip;
-        }
+//     bool try_erase_chip = false;
+//     for (uint32_t addr = 0; addr < pt->ihex->segments->data_size; addr += pt->flashDevice.sectors[0].szSector)
+//     {
+//         ESP_LOGI(TAG, "erase Sector  addr:0x%08lX  Size:%ld", pt->ihex->segments->adr_start + addr, pt->flashDevice.sectors[0].szSector);
+//         if (0 != target_flash_erase_sector(&pt->algo, pt->ihex->segments->adr_start + addr))
+//         {
+//             ESP_LOGE(TAG, "erase sector failed");
+//             try_erase_chip = true;
+//             goto try_to_erase_chip;
+//         }
 
-        if (0 == swd_read_memory(pt->ihex->segments->adr_start + addr, buffer, pt->flashDevice.sectors[0].szSector))
-        {
-            ESP_LOGE(TAG, "read flash failed");
-            try_erase_chip = true;
-            goto try_to_erase_chip;
-        }
+//         if (0 == swd_read_memory(pt->ihex->segments->adr_start + addr, buffer, pt->flashDevice.sectors[0].szSector))
+//         {
+//             ESP_LOGE(TAG, "read flash failed");
+//             try_erase_chip = true;
+//             goto try_to_erase_chip;
+//         }
 
-        for (uint32_t i = 0; i < pt->flashDevice.sectors[0].szSector; i++)
-        {
-            if (0xFF != buffer[i])
-            {
-                ESP_LOGE(TAG, "expected 0xFF, but was 0x%02X", buffer[i]);
-                try_erase_chip = true;
-                goto try_to_erase_chip;
-            }
-        }
-        ESP_LOGI(TAG, "erase sectors success");
-    }
-try_to_erase_chip:
-    if (try_erase_chip)
+//         for (uint32_t i = 0; i < pt->flashDevice.sectors[0].szSector; i++)
+//         {
+//             if (0xFF != buffer[i])
+//             {
+//                 ESP_LOGE(TAG, "expected 0xFF, but was 0x%02X", buffer[i]);
+//                 try_erase_chip = true;
+//                 goto try_to_erase_chip;
+//             }
+//         }
+//         ESP_LOGI(TAG, "erase sectors success");
+//     }
+// try_to_erase_chip:
+//     if (try_erase_chip)
     {
         ESP_LOGW(TAG, "try use erase chip");
         if (0 != target_flash_erase_chip(&pt->algo))
