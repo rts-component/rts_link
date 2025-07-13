@@ -186,7 +186,7 @@ static void event_handler_cb_burner_burner(lv_event_t *e) {
     
     if (event == LV_EVENT_SCREEN_LOADED) {
         e->user_data = (void *)0;
-        action_ui_burner_loaded(e);
+        flowPropagateValueLVGLEvent(flowState, 1, 0, e);
     }
     if (event == LV_EVENT_SCREEN_UNLOADED) {
         e->user_data = (void *)0;
@@ -1240,6 +1240,32 @@ void create_screen_burner() {
                 }
             }
         }
+        {
+            // loading
+            lv_obj_t *obj = lv_obj_create(parent_obj);
+            objects.loading = obj;
+            lv_obj_set_pos(obj, 0, 0);
+            lv_obj_set_size(obj, 300, 200);
+            lv_obj_set_style_pad_left(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+            lv_obj_set_style_pad_top(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+            lv_obj_set_style_pad_right(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+            lv_obj_set_style_pad_bottom(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+            lv_obj_set_style_border_width(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+            lv_obj_set_style_radius(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+            lv_obj_set_style_align(obj, LV_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+            lv_obj_set_style_bg_opa(obj, 200, LV_PART_MAIN | LV_STATE_DEFAULT);
+            {
+                lv_obj_t *parent_obj = obj;
+                {
+                    lv_obj_t *obj = lv_label_create(parent_obj);
+                    lv_obj_set_pos(obj, 0, 0);
+                    lv_obj_set_size(obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+                    lv_obj_set_style_text_font(obj, &lv_font_montserrat_48, LV_PART_MAIN | LV_STATE_DEFAULT);
+                    lv_obj_set_style_align(obj, LV_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+                    lv_label_set_text(obj, "Loading...");
+                }
+            }
+        }
     }
     
     eez_flow_delete_screen_on_unload(SCREEN_ID_BURNER - 1);
@@ -1259,6 +1285,7 @@ void delete_screen_burner() {
     objects.burner_status = 0;
     objects.obj11 = 0;
     objects.obj12 = 0;
+    objects.loading = 0;
     deletePageFlowState(3);
 }
 
@@ -2088,7 +2115,7 @@ void tick_screen_music() {
 
 
 static const char *screen_names[] = { "main", "explorer", "usbDisk", "burner", "about", "todo", "ai_chatbot", "weather", "wifi_setting", "weather_view", "music" };
-static const char *object_names[] = { "main", "explorer", "usb_disk", "burner", "about", "todo", "ai_chatbot", "weather", "wifi_setting", "weather_view", "music", "obj0", "obj1", "obj2", "obj3", "obj4", "obj5", "obj6", "obj7", "obj8", "obj9", "obj10", "obj11", "obj12", "wifi_ssid", "wifi_pwd", "obj13", "keyboard", "obj14", "obj15", "obj16", "obj17", "obj18", "obj19", "music_dropdown", "music_vol", "obj20", "obj21", "obj22", "obj23", "obj24", "obj25", "obj26", "obj27", "obj28", "obj29", "obj30", "obj31", "flm_file_name", "hex_file_name", "hex_check_sum", "hex_md5", "success_count", "burner_status", "obj32", "obj33", "obj34", "obj35", "obj36", "obj37", "obj38", "obj39", "ai_chat_emoji", "ai_chat_text", "weather_img", "weather_city", "weather_temperature", "weather_status", "music_bk_img", "obj40", "music_vol_text", "music_play_pause_text", "obj41", "obj42", "obj43", "obj44" };
+static const char *object_names[] = { "main", "explorer", "usb_disk", "burner", "about", "todo", "ai_chatbot", "weather", "wifi_setting", "weather_view", "music", "obj0", "obj1", "obj2", "obj3", "obj4", "obj5", "obj6", "obj7", "obj8", "obj9", "obj10", "obj11", "obj12", "wifi_ssid", "wifi_pwd", "obj13", "keyboard", "obj14", "obj15", "obj16", "obj17", "obj18", "obj19", "music_dropdown", "music_vol", "obj20", "obj21", "obj22", "obj23", "obj24", "obj25", "obj26", "obj27", "obj28", "obj29", "obj30", "obj31", "flm_file_name", "hex_file_name", "hex_check_sum", "hex_md5", "success_count", "burner_status", "loading", "obj32", "obj33", "obj34", "obj35", "obj36", "obj37", "obj38", "obj39", "ai_chat_emoji", "ai_chat_text", "weather_img", "weather_city", "weather_temperature", "weather_status", "music_bk_img", "obj40", "music_vol_text", "music_play_pause_text", "obj41", "obj42", "obj43", "obj44" };
 
 
 typedef void (*create_screen_func_t)();

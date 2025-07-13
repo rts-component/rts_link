@@ -62,6 +62,7 @@ typedef struct _objects_t {
     lv_obj_t *hex_md5;
     lv_obj_t *success_count;
     lv_obj_t *burner_status;
+    lv_obj_t *loading;
     lv_obj_t *obj32;
     lv_obj_t *obj33;
     lv_obj_t *obj34;
