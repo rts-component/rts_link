@@ -16,7 +16,6 @@ idf_component_register(
     ${SRC_CHERRYUSB}
     "lvgl_helper.c" 
     "main.c"
-    "burner.c"
     "program_tool.c"
     "wifi_station.c"
     INCLUDE_DIRS 
