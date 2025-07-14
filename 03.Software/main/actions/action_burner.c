@@ -3,6 +3,7 @@
 #include "esp_check.h"
 #include "program_tool.h"
 #include "screens.h"
+#include "sdkconfig.h"
 
 static const char *TAG = __FILENAME__;
 static prog_tool_api_t *prog = NULL;
@@ -16,6 +17,7 @@ static uint16_t success_count = 0;
 const char *base_path = MOUNT_POINT;
 const char *directory = MOUNT_POINT"/firmware/";
 const char *file_path = MOUNT_POINT"/firmware/readme.txt";
+const char *cfg_file_path = MOUNT_POINT"/firmware/set_erase_chip";
 
 static void create_readme_txt(void)
 {
@@ -40,9 +42,10 @@ static void create_readme_txt(void)
             fprintf(f, "Copy *.FLM and *.Hex into THIS folder.\n");
             fprintf(f, "Note: Only supports one Hex file and one FLM file.\n");
             fprintf(f, "\n");
-            fprintf(f, "SWCLK - GPIO1\n");
-            fprintf(f, "SWDIO - GPIO2\n");
-            fprintf(f, "RESET - Not supported\n");
+            fprintf(f, "SWCLK - GPIO%d\n", CONFIG_ESP_SWD_CLK_PIN);
+            fprintf(f, "SWDIO - GPIO%d\n", CONFIG_ESP_SWD_IO_PIN);
+            fprintf(f, "RESET - GPIO%d\n", CONFIG_ESP_SWD_NRST_PIN);
+            fprintf(f, "set_erase_chip file exist - will erase the chip\n");
             fprintf(f, "\n");
             fclose(f);
         }
@@ -57,17 +60,10 @@ void action_ui_burner_loaded(lv_event_t *e)
 {
     bool is_hex_loaded_success = false;
     bool is_flm_loaded_success = false;
+    struct stat s = {0};
 
     ESP_LOGW(TAG, "burner_loaded");
 
-    // // mount
-    // const esp_vfs_fat_mount_config_t mount_config = {
-    //     .max_files = 4,
-    //     .format_if_mount_failed = false,
-    //     .allocation_unit_size = CONFIG_WL_SECTOR_SIZE,
-    // };
-
-    // esp_vfs_fat_spiflash_mount_rw_wl(base_path, "storage", &mount_config, &s_wl_handle);
     create_readme_txt();
 
     success_count = 0;
@@ -96,6 +92,11 @@ void action_ui_burner_loaded(lv_event_t *e)
         {
             ESP_LOGW(TAG, "load FLM failed");
             lv_label_set_text(objects.flm_file_name, "load FLM failed");
+        }
+
+        if(0 == stat(cfg_file_path, &s))
+        {
+            prog->is_erase_chip = true;
         }
     }
 

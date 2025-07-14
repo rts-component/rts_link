@@ -6,6 +6,7 @@ extern "C"
 #endif
 
 #include "stdint.h"
+#include "stdbool.h"
 
     typedef enum
     {
@@ -20,6 +21,7 @@ extern "C"
         PTE_SWD_INIT_ERR,
         PTE_TARGET_FLASH_INIT_ERR,
         PTE_TARGET_FLASH_UNINIT_ERR,
+        PTE_ERASE_SECTOR_FAILED,
         PTE_ERASE_CHIP_FAILED,
         PTE_READ_FLASH_ERR,
         PTE_READ_BACK_CHECK_FAILED,
@@ -31,6 +33,7 @@ extern "C"
 
     typedef struct
     {
+        bool is_erase_chip;
         prog_tool_err_t (*find_and_load_flm_file)(void const *handle);
         char *(*get_flm_file_name)(void const *handle);
         prog_tool_err_t (*find_and_load_hex_file)(void const *handle);
