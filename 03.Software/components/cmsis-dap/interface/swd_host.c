@@ -55,6 +55,12 @@
 #define MAX_SWD_RETRY 10
 #define MAX_TIMEOUT   pdMS_TO_TICKS(3000)//INT32_MAX  // Timeout for syscalls on target
 
+static uint32_t syscalls_time_max_ms = 3000;
+void swd_set_swdsyscalls_time_max_ms(uint32_t ms)
+{
+    syscalls_time_max_ms = ms;
+}
+
 // Use the CMSIS-Core definition if available.
 #if !defined(SCB_AIRCR_PRIGROUP_Pos)
 #define SCB_AIRCR_PRIGROUP_Pos              8U                                            /*!< SCB AIRCR: PRIGROUP Position */
@@ -687,12 +693,10 @@ uint8_t IRAM_ATTR swd_write_core_register(uint32_t n, uint32_t val)
 
 uint8_t IRAM_ATTR swd_wait_until_halted(void)
 {
-    uint32_t val;
     // Wait for target to stop
-    //uint32_t val, i, timeout = MAX_TIMEOUT*2;
-    //for(i = 0; i < timeout; i++)
+    uint32_t val, i, timeout = syscalls_time_max_ms * 3;
 
-    while(1)
+    for(i = 0; i < timeout; i++)
     {
         vTaskDelay(1);
         if(!swd_read_word(DBG_HCSR, &val))
