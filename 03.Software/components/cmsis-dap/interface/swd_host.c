@@ -715,6 +715,7 @@ uint8_t IRAM_ATTR swd_wait_until_halted(void)
 
 uint8_t IRAM_ATTR swd_flash_syscall_exec(const program_syscall_t *sys_call, uint32_t entry, uint32_t arg1, uint32_t arg2, uint32_t arg3, uint32_t arg4)
 {
+    uint32_t verify_expected_addr = 0;
     DEBUG_STATE state = {{0}, 0};
     // Call flash algorithm function on target and wait for result.
     state.r[0]     = arg1;                   // R0: Argument 1
@@ -726,6 +727,8 @@ uint8_t IRAM_ATTR swd_flash_syscall_exec(const program_syscall_t *sys_call, uint
     state.r[14]    = sys_call->breakpoint;     // LR: Exit Point
     state.r[15]    = entry;                        // PC: Entry Point
     state.xpsr     = 0x01000000;          // xPSR: T = 1, ISR = 0
+
+    verify_expected_addr = arg1 + arg2;
 
     if (!swd_write_debug_state(&state)) {
         ESP_LOGE(DAP_TAG, "Failed to set state");
@@ -748,9 +751,10 @@ uint8_t IRAM_ATTR swd_flash_syscall_exec(const program_syscall_t *sys_call, uint
         return 0;
     }
 
-    if (state.r[0] != 0) 
+    // Verify函数返回地址是正确的，其他函数返回0是正确的
+    if ((state.r[0] != 0) && (verify_expected_addr != state.r[0]))
     {
-        ESP_LOGE(DAP_TAG, "swd_flash_syscall_exec fail");
+        ESP_LOGE(DAP_TAG, "swd_flash_syscall_exec fail 0x%08lX",state.r[0]);
         return 0;
     }
 

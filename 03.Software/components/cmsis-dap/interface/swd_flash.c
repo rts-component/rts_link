@@ -81,7 +81,7 @@ error_t target_flash_verify_page(program_target_t *flash_algo, uint32_t addr, co
         }
 
         // Run flash verification
-        if((addr + write_size) != swd_flash_syscall_exec(&flash_algo->sys_call_s,
+        if(!swd_flash_syscall_exec(&flash_algo->sys_call_s,
                                                          flash_algo->verify,
                                                          addr,
                                                          write_size,
