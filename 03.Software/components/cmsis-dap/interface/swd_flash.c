@@ -68,6 +68,35 @@ error_t target_flash_program_page(program_target_t *flash_algo, uint32_t addr, c
     return ERROR_SUCCESS;
 }
 
+error_t target_flash_verify_page(program_target_t *flash_algo, uint32_t addr, const uint8_t *buf, uint32_t size)
+{
+    while (size > 0)
+    {
+       uint32_t write_size = size > flash_algo->program_buffer_size ? flash_algo->program_buffer_size : size;
+
+        // Write page to buffer
+        if (!swd_write_memory(flash_algo->program_buffer, (uint8_t *)buf, write_size))
+        {
+            return ERROR_ALGO_DATA_SEQ;
+        }
+
+        // Run flash verification
+        if((addr + write_size) != swd_flash_syscall_exec(&flash_algo->sys_call_s,
+                                                         flash_algo->verify,
+                                                         addr,
+                                                         write_size,
+                                                         flash_algo->program_buffer,
+                                                         0))
+        {
+            return ERROR_FAILURE;
+        }
+        addr += write_size;
+        buf += write_size;
+        size -= write_size;
+    }
+
+    return ERROR_SUCCESS;
+}
 error_t target_flash_erase_sector(program_target_t *flash_algo, uint32_t addr)
 {
     if (0 == swd_flash_syscall_exec(&flash_algo->sys_call_s, flash_algo->erase_sector, addr, 0, 0, 0))
