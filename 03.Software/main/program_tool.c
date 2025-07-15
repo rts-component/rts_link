@@ -214,6 +214,7 @@ static prog_tool_err_t find_and_load_flm_file(void const *handle)
     }
 
     // FlashDevice/Inint/UnInit/EraseChip/EraseSector/ProgramPage
+    memset(&pt->algo, 0, sizeof(program_target_t));
     for(int i = 0; i < pt->elf_file->nsyms; i++)
     {
         if(0 == strcmp("FlashDevice", pt->elf_file->string + pt->elf_file->symtab[i].st_name))
@@ -230,6 +231,8 @@ static prog_tool_err_t find_and_load_flm_file(void const *handle)
             pt->algo.erase_sector = ram_start_addr + header_size + pt->elf_file->symtab[i].st_value;
         else if(0 == strcmp("ProgramPage", pt->elf_file->string + pt->elf_file->symtab[i].st_name))
             pt->algo.program_page = ram_start_addr + header_size + pt->elf_file->symtab[i].st_value;
+        else if(0 == strcmp("Verify", pt->elf_file->string + pt->elf_file->symtab[i].st_name))
+            pt->algo.verify = ram_start_addr + header_size + pt->elf_file->symtab[i].st_value;
     }
     ESP_LOGI(TAG, "FlashDevice Vers:        0x%04X", pt->flashDevice.Vers);
     ESP_LOGI(TAG, "FlashDevice DevName:     %s", pt->flashDevice.DevName);
@@ -248,6 +251,7 @@ static prog_tool_err_t find_and_load_flm_file(void const *handle)
     ESP_LOGI(TAG, "EraseChip     0x%08lX", pt->algo.erase_chip);
     ESP_LOGI(TAG, "EraseSector   0x%08lX", pt->algo.erase_sector);
     ESP_LOGI(TAG, "ProgramPage   0x%08lX", pt->algo.program_page);
+    ESP_LOGI(TAG, "Verify        0x%08lX", pt->algo.verify);
 
     // sys_call_s
     pt->algo.sys_call_s.breakpoint = ram_start_addr + 1;                                                                     // 0x20000001
