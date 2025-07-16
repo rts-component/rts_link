@@ -466,6 +466,7 @@ static prog_tool_err_t start_download(void const *handle)
     }
 
     // step1: init swd
+    ESP_LOGI(TAG, "init swd");
     if(0 == swd_init_debug())
     {
         ESP_LOGE(TAG, "swd_init_debug failed");
@@ -474,6 +475,7 @@ static prog_tool_err_t start_download(void const *handle)
     }
 
     // staep: init target flash
+    ESP_LOGI(TAG, "init target flash");
     if(0 != target_flash_init(&pt->algo, pt->ihex->segments->adr_start))
     {
         ESP_LOGE(TAG, "target_flash_init failed");
@@ -484,12 +486,12 @@ static prog_tool_err_t start_download(void const *handle)
     // step3: erase sectors or chip
     if(!pt->api.is_erase_chip)
     {
+        ESP_LOGI(TAG, "erase sectors ...");
         for(uint32_t addr = 0; addr < pt->ihex->segments->data_size; addr += pt->flashDevice.sectors[0].szSector)
         {
-            ESP_LOGI(TAG, "erase Sector  addr:0x%08lX  Size:%ld", pt->ihex->segments->adr_start + addr, pt->flashDevice.sectors[0].szSector);
             if(0 != target_flash_erase_sector(&pt->algo, pt->ihex->segments->adr_start + addr))
             {
-                ESP_LOGE(TAG, "erase sector failed");
+                ESP_LOGE(TAG, "erase Sector failed addr:0x%08lX  Size:%ld", pt->ihex->segments->adr_start + addr, pt->flashDevice.sectors[0].szSector);
                 status = PTE_ERASE_SECTOR_FAILED;
                 goto error_exit;
             }
@@ -498,7 +500,7 @@ static prog_tool_err_t start_download(void const *handle)
     }
     else
     {
-        ESP_LOGW(TAG, "try use erase chip");
+        ESP_LOGI(TAG, "erase chip ...");
         if(0 != target_flash_erase_chip(&pt->algo))
         {
             ESP_LOGE(TAG, "erase chip failed");
@@ -509,30 +511,31 @@ static prog_tool_err_t start_download(void const *handle)
     }
 
     // step4: program
+    ESP_LOGI(TAG, "program ...");
     for(uint32_t addr = 0; addr < pt->ihex->segments->data_size; addr += pt->flashDevice.szPage)
     {
         uint32_t writeSize = (pt->ihex->segments->data_size - addr) >= pt->flashDevice.szPage ? pt->flashDevice.szPage : (pt->ihex->segments->data_size - addr);
-        ESP_LOGI(TAG, "program page addr:0x%08lX  size:%ld", pt->ihex->segments->adr_start + addr, writeSize);
+
         if(ERROR_SUCCESS != target_flash_program_page(&pt->algo, pt->ihex->segments->adr_start + addr, &pt->ihex->segments->data[addr], writeSize))
         {
-            ESP_LOGE(TAG, "program page failed");
+            ESP_LOGE(TAG, "program page failed addr:0x%08lX  size:%ld", pt->ihex->segments->adr_start + addr, writeSize);
             status = PTE_PROGRAM_PAGE_FAILED;
             goto error_exit;
         }
     }
+    ESP_LOGI(TAG, "program success");
 
     // step5: verify
     if(pt->algo.verify)
     {
-        ESP_LOGW(TAG, "use verify funtion to verify");
+        ESP_LOGI(TAG, "use verify funtion to verify ...");
         for(uint32_t addr = 0; addr < pt->ihex->segments->data_size; addr += pt->flashDevice.szPage)
         {
             uint32_t readSize = (pt->ihex->segments->data_size - addr) >= pt->flashDevice.szPage ? pt->flashDevice.szPage : (pt->ihex->segments->data_size - addr);
-            ESP_LOGI(TAG, "verify page addr:0x%08lX  size:%ld", pt->ihex->segments->adr_start + addr, readSize);
 
             if(ERROR_SUCCESS != target_flash_verify_page(&pt->algo, pt->ihex->segments->adr_start + addr, &pt->ihex->segments->data[addr], readSize))
             {
-                ESP_LOGE(TAG, "verify page failed");
+                ESP_LOGE(TAG, "verify page failed addr:0x%08lX  size:%ld", pt->ihex->segments->adr_start + addr, readSize);
                 status = PTE_VERIFICATION_FAILED;
                 goto error_exit;
             }
@@ -540,11 +543,11 @@ static prog_tool_err_t start_download(void const *handle)
     }
     else
     {
-        ESP_LOGW(TAG, "use readback to verify");
+        ESP_LOGI(TAG, "use readback to verify ...");
         for(uint32_t addr = 0; addr < pt->ihex->segments->data_size; addr += pt->flashDevice.szPage)
         {
             uint32_t readSize = (pt->ihex->segments->data_size - addr) >= pt->flashDevice.szPage ? pt->flashDevice.szPage : (pt->ihex->segments->data_size - addr);
-            ESP_LOGI(TAG, "verify page addr:0x%08lX  size:%ld", pt->ihex->segments->adr_start + addr, readSize);
+
             if(0 == swd_read_memory(pt->ihex->segments->adr_start + addr, buffer, readSize))
             {
                 ESP_LOGE(TAG, "read flash failed");
@@ -554,7 +557,7 @@ static prog_tool_err_t start_download(void const *handle)
 
             if(memcmp(&pt->ihex->segments->data[addr], buffer, readSize) != 0)
             {
-                ESP_LOGE(TAG, "verify failed");
+                ESP_LOGE(TAG, "verify failed addr:0x%08lX  size:%ld", pt->ihex->segments->adr_start + addr, readSize);
                 status = PTE_VERIFICATION_FAILED;
                 goto error_exit;
             }
@@ -564,6 +567,7 @@ static prog_tool_err_t start_download(void const *handle)
     ESP_LOGI(TAG, "verify success");
 
     // staep6: uninit target flash
+    ESP_LOGI(TAG, "uninit target flash and reset to run new program");
     if(0 != target_flash_uninit(&pt->algo))
     {
         ESP_LOGE(TAG, "target_flash_uninit failed");
