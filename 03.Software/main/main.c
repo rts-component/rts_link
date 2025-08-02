@@ -4,6 +4,8 @@
 #include "driver_sdcard.h"
 #include "wifi_station.h"
 #include "esp_netif_sntp.h"
+#include "nvs_flash.h"
+#include "nvs.h"
 #include "esp_log.h"
 #include "DAP.h"
 
@@ -17,6 +19,15 @@ void cherryUSB_msc_init(void);
 
 void app_main(void)
 {
+    // Initialize NVS
+    esp_err_t err = nvs_flash_init();
+    if(err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND)
+    {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(err);
+
     driver_iic_init();
     pca9557_init();
     DAP_Setup();

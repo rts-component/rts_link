@@ -3,6 +3,10 @@
 #include "DAP_config.h"
 #include "rtt_view.h"
 #include "FreeRTOS.h"
+#include "nvs_flash.h"
+#include "nvs.h"
+
+#define STORAGE_NAMESPACE "storage"
 
 void usbd_cdc_acm_bulk_out(uint8_t busid, uint8_t ep, uint32_t nbytes);
 void usbd_cdc_acm_bulk_in(uint8_t busid, uint8_t ep, uint32_t nbytes);
@@ -50,18 +54,26 @@ void cherry_dap_cdc_rtt_view_event_handler(uint8_t busid, uint8_t event)
         break;
     }
 }
-
+typedef struct
+{
+    uint32_t ram_addr;
+    uint32_t ram_size;
+} rtt_info_t;
+rtt_info_t rtt_info = {0, 0};
 void usbd_cdc_acm_set_dtr(uint8_t busid, uint8_t intf, bool dtr)
 {
     (void)busid;
     (void)intf;
+
     if(dtr)
     {
         USB_LOG_RAW("DTR enabled\r\n");
         DTR_enabled = true;
         ep_tx_busy_flag = true;
-        uint8_t rtt_init_cmd[] = "\n\nRTT(0x20000000,0x1C000)\n";
-        usbd_ep_start_write(0, CDC_IN_EP, rtt_init_cmd, sizeof(rtt_init_cmd) - 1);
+        char rtt_init_cmd[64];
+        snprintf(rtt_init_cmd, sizeof(rtt_init_cmd), "\n\nRTT(0x%08lX,0x%lX)\n", rtt_info.ram_addr, rtt_info.ram_size);
+
+        usbd_ep_start_write(0, CDC_IN_EP, (uint8_t *)rtt_init_cmd, strlen(rtt_init_cmd));
     }
     else
     {
@@ -70,9 +82,30 @@ void usbd_cdc_acm_set_dtr(uint8_t busid, uint8_t intf, bool dtr)
     }
 }
 
+void usbd_cdc_acm_set_line_coding(uint8_t busid, uint8_t intf, struct cdc_line_coding *line_coding)
+{
+    (void)busid;
+    (void)intf;
+    (void)line_coding;
+
+    USB_LOG_RAW("usbd_cdc_acm_set_line_coding\n");
+    esp_err_t err;
+    nvs_handle_t my_handle;
+    size_t rtt_info_size = sizeof(rtt_info_t);
+
+    err = nvs_open(STORAGE_NAMESPACE, NVS_READONLY, &my_handle);
+    if(err == ESP_OK)
+    {
+        err = nvs_get_blob(my_handle, "rtt_info", &rtt_info, &rtt_info_size);
+    }
+    USB_LOG_RAW("rtt info  ram addr: 0x%08lX  size: 0x%08lX\n", rtt_info.ram_addr, rtt_info.ram_size);
+
+    if((rtt_info.ram_addr != 0) && (rtt_info.ram_size != 0)) rtt_view_init(rtt_info.ram_addr, rtt_info.ram_size);
+}
+
 void usbd_cdc_acm_bulk_out(uint8_t busid, uint8_t ep, uint32_t nbytes)
 {
-    //USB_LOG_RAW("actual out len:%d\r\n", nbytes);
+    // USB_LOG_RAW("actual out len:%d\r\n", nbytes);
     ep_rx_read_data_size = nbytes;
 }
 
@@ -111,8 +144,18 @@ void cherry_dap_cdc_rtt_view_handle(void)
             int ret = sscanf((const char *)read_buffer, "RTT(0x%08lX,0x%lX)", &ram_start_addr, &ram_size);
             if(ret == 2)
             {
-                USB_LOG_RAW("RTT View command: ram_start_addr=0x%08lX, ram_size=0x%lX\r\n", ram_start_addr, ram_size);
-                rtt_view_init(ram_start_addr, ram_size);
+                rtt_info.ram_addr = ram_start_addr;
+                rtt_info.ram_size = ram_size;
+                USB_LOG_RAW("RTT View command: ram_start_addr=0x%08lX, ram_size=0x%lX\r\n", rtt_info.ram_addr, rtt_info.ram_size);
+
+                nvs_handle_t my_handle;
+                esp_err_t err = nvs_open(STORAGE_NAMESPACE, NVS_READWRITE, &my_handle);
+                if(err == ESP_OK)
+                {
+                    err = nvs_set_blob(my_handle, "rtt_info", &rtt_info, sizeof(rtt_info));
+                }
+
+                rtt_view_init(rtt_info.ram_addr, rtt_info.ram_size);
                 ep_tx_busy_flag = true;
                 uint8_t rtt_init_cmd[] = "RTT set up success\r\n";
                 usbd_ep_start_write(0, CDC_IN_EP, rtt_init_cmd, sizeof(rtt_init_cmd) - 1);
@@ -174,7 +217,7 @@ void cherry_dap_cdc_rtt_view_handle(void)
         {
             uint32_t len = 0;
             len = rtt_view_write(read_buffer, ep_rx_read_data_size);
-            //USB_LOG_RAW("rtt write len:%d\r\n", len);
+            // USB_LOG_RAW("rtt write len:%d\r\n", len);
 
             ep_rx_read_data_size = 0;
             /* setup next out ep read transfer */
