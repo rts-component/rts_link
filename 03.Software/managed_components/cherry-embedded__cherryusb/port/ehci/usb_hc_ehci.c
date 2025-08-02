@@ -98,7 +98,13 @@ static void ehci_qh_free(struct usbh_bus *bus, struct ehci_qh_hw *qh)
     struct ehci_qtd_hw *qtd;
     size_t flags;
 
+    usb_osal_sem_reset(qh->waitsem);
+
     flags = usb_osal_enter_critical_section();
+    if (qh->urb) {
+        qh->urb->hcpriv = NULL;
+        qh->urb = NULL;
+    }
     qtd = EHCI_ADDR2QTD(qh->first_qtd);
 
     while (qtd) {
@@ -616,8 +622,6 @@ static void ehci_urb_waitup(struct usbh_bus *bus, struct usbh_urb *urb)
     struct ehci_qh_hw *qh;
 
     qh = (struct ehci_qh_hw *)urb->hcpriv;
-    qh->urb = NULL;
-    urb->hcpriv = NULL;
 
     qh->remove_in_iaad = 0;
 
@@ -1119,7 +1123,7 @@ int usbh_roothub_control(struct usbh_bus *bus, struct usb_setup_packet *setup, u
                         EHCI_HCOR->portsc[port - 1] |= EHCI_PORTSC_PP;
                         break;
                     case HUB_PORT_FEATURE_RESET:
-                        usbh_reset_port(bus, port);
+                        return usbh_reset_port(bus, port);
 #ifdef CONFIG_USB_EHCI_WITH_OHCI
                         if (!(EHCI_HCOR->portsc[port - 1] & EHCI_PORTSC_PE)) {
                             EHCI_HCOR->portsc[port - 1] |= EHCI_PORTSC_OWNER;
@@ -1335,9 +1339,7 @@ int usbh_kill_urb(struct usbh_urb *urb)
     EHCI_HCOR->usbcmd |= (EHCI_USBCMD_PSEN | EHCI_USBCMD_ASEN);
 
     qh = (struct ehci_qh_hw *)urb->hcpriv;
-    urb->hcpriv = NULL;
     urb->errorcode = -USB_ERR_SHUTDOWN;
-    qh->urb = NULL;
 
     if (urb->timeout) {
         usb_osal_sem_give(qh->waitsem);
@@ -1349,9 +1351,8 @@ int usbh_kill_urb(struct usbh_urb *urb)
         volatile uint32_t timeout = 0;
         EHCI_HCOR->usbcmd |= EHCI_USBCMD_IAAD;
         while (!(EHCI_HCOR->usbsts & EHCI_USBSTS_IAA)) {
-            usb_osal_msleep(1);
             timeout++;
-            if (timeout > 100) {
+            if (timeout > 20000) {
                 usb_osal_leave_critical_section(flags);
                 return -USB_ERR_TIMEOUT;
             }
