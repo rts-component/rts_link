@@ -6,6 +6,7 @@ dependencies.lock
 #vscode
 .devcontainer
 .vscode
+.cache
 
 #eez
 *.eez-project-ui-state

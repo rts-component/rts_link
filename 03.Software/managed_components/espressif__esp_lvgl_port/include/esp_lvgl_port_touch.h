@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2024-2025 Espressif Systems (Shanghai) CO LTD
+ * SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -32,12 +32,8 @@ extern "C" {
  * @brief Configuration touch structure
  */
 typedef struct {
-    lv_display_t           *disp;    /*!< LVGL display handle (returned from lvgl_port_add_disp) */
-    esp_lcd_touch_handle_t handle;   /*!< LCD touch IO handle */
-    struct {
-        float x;
-        float y;
-    } scale;                        /*!< Touch scale */
+    lv_display_t *disp;    /*!< LVGL display handle (returned from lvgl_port_add_disp) */
+    esp_lcd_touch_handle_t   handle;   /*!< LCD touch IO handle */
 } lvgl_port_touch_cfg_t;
 
 /**

@@ -5,7 +5,7 @@ menu "Audio Codec Device Configuration"
 
     config CODEC_I2C_BACKWARD_COMPATIBLE
         bool "Enable backward compatibility for the I2C driver (force use of the old i2c_driver above v5.3)"
-        default n
+        default y  
         depends on ESP_IDF_VERSION >= 5.3
         help
             Enable this option for backward compatibility with the old I2C driver
@@ -46,12 +46,6 @@ menu "Audio Codec Device Configuration"
         help
             Enable this option to support codec AW88298.
 
-    config CODEC_ES8389_SUPPORT
-        bool "Support ES8389 Codec Chip"
-        default y
-        help
-            Enable this option to support codec ES8389.
-
     config CODEC_ES8374_SUPPORT
         bool "Support ES8374 Codec Chip"
         default y
@@ -76,10 +70,4 @@ menu "Audio Codec Device Configuration"
         help
             Enable this option to support codec ZL38063.
             ZL38063 firmware only support xtensa, don't enable for RISC-V IC.
-
-    config CODEC_CJC8910_SUPPORT
-        bool "Support CJC8910 Codec Chip"
-        default n
-        help
-            Enable this option to support codec CJC8910.
  endmenu

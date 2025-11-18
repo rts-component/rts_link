@@ -98,8 +98,6 @@ static void ehci_qh_free(struct usbh_bus *bus, struct ehci_qh_hw *qh)
     struct ehci_qtd_hw *qtd;
     size_t flags;
 
-    usb_osal_sem_reset(qh->waitsem);
-
     flags = usb_osal_enter_critical_section();
     if (qh->urb) {
         qh->urb->hcpriv = NULL;
@@ -1123,7 +1121,7 @@ int usbh_roothub_control(struct usbh_bus *bus, struct usb_setup_packet *setup, u
                         EHCI_HCOR->portsc[port - 1] |= EHCI_PORTSC_PP;
                         break;
                     case HUB_PORT_FEATURE_RESET:
-                        return usbh_reset_port(bus, port);
+                        usbh_reset_port(bus, port);
 #ifdef CONFIG_USB_EHCI_WITH_OHCI
                         if (!(EHCI_HCOR->portsc[port - 1] & EHCI_PORTSC_PE)) {
                             EHCI_HCOR->portsc[port - 1] |= EHCI_PORTSC_OWNER;
@@ -1352,12 +1350,17 @@ int usbh_kill_urb(struct usbh_urb *urb)
         EHCI_HCOR->usbcmd |= EHCI_USBCMD_IAAD;
         while (!(EHCI_HCOR->usbsts & EHCI_USBSTS_IAA)) {
             timeout++;
-            if (timeout > 20000) {
+            if (timeout > 200000) {
+                USB_LOG_ERR("iaad timeout\r\n");
                 usb_osal_leave_critical_section(flags);
                 return -USB_ERR_TIMEOUT;
             }
         }
         EHCI_HCOR->usbsts = EHCI_USBSTS_IAA;
+    }
+
+    if (urb->complete) {
+        urb->complete(urb->arg, urb->errorcode);
     }
 
     usb_osal_leave_critical_section(flags);

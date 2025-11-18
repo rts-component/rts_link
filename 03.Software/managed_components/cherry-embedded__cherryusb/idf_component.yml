@@ -23,4 +23,4 @@ targets:
 - esp32s3
 - esp32p4
 url: https://github.com/cherry-embedded/CherryUSB
-version: 1.5.1~8
+version: 1.5.2~2

@@ -55,10 +55,6 @@ if (CONFIG_CODEC_AW88298_SUPPORT)
   list(APPEND COMPONENT_SRCS device/aw88298/aw88298.c)
 endif()
 
-if (CONFIG_CODEC_ES8389_SUPPORT)
-  list(APPEND COMPONENT_SRCS device/es8389/es8389.c)
-endif()
-
 if (CONFIG_CODEC_ZL38063_SUPPORT)
   list(APPEND COMPONENT_SRCS device/zl38063/zl38063.c
     device/zl38063/api_lib/vprocTwolf_access.c
@@ -68,10 +64,6 @@ if (CONFIG_CODEC_ZL38063_SUPPORT)
     device/zl38063/example_apps/tw_ldfw.c
     device/zl38063/example_apps/tw_ldfwcfg.c
     device/zl38063/example_apps/tw_spi_access.c)
-endif()
-
-if (CONFIG_CODEC_CJC8910_SUPPORT)
-  list(APPEND COMPONENT_SRCS device/cjc8910/cjc8910.c)
 endif()
 
 idf_component_register(SRCS "${COMPONENT_SRCS}"

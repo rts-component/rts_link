@@ -1,28 +1,5 @@
 # Changelog
 
-## v1.3.6
-
-### Feature
-
-- Added support for CJC8910 codec.
-
-### Bug Fixed
-
-- Added missing ES8389 include in `esp_codec_dev_defaults.h`.
-
-## v1.3.5
-
-### Feature
-
-- Added support for ES8389 codec，see detail datasheet [ES8389](http://www.everest-semi.com/pdf/ES8389%20PB.pdf)
-- Added read/write register APIs
-- Disabled `CONFIG_CODEC_I2C_BACKWARD_COMPATIBLE` by default.
-  For ESP-IDF v5.x users who wish to continue using the legacy `i2c_driver_xx` APIs, please enable this option manually.
-
-### Bug Fixes
-
-- Fixed I2S PDM play noise issue
-
 ## v1.3.4
 
 ### Bug Fixes
@@ -66,8 +43,8 @@
 
 ### Features
 
-- Add IDF v5.3 support
-  Using new i2c driver `esp_driver_i2c`, add `bus_handle` configuration for `audio_codec_i2c_cfg_t`.
+- Add IDF v5.3 support  
+  Using new i2c driver `esp_driver_i2c`, add `bus_handle` configuration for `audio_codec_i2c_cfg_t`.  
   User need create the `bus_handle` using API `i2c_new_master_bus` instead of `i2c_driver_install`.
 - Change test code to standalone application, user can directly build it under folder [codec_dev_test](test_apps/codec_dev_test)
 
