@@ -27,7 +27,6 @@ extern void action_ui_main_loaded(lv_event_t * e);
 extern void action_ui_main_unload_start(lv_event_t * e);
 extern void action_usb_disk_unlosd_start(lv_event_t * e);
 
-
 #ifdef __cplusplus
 }
 #endif

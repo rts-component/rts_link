@@ -7,6 +7,24 @@
 extern "C" {
 #endif
 
+// Screens
+
+enum ScreensEnum {
+    _SCREEN_ID_FIRST = 1,
+    SCREEN_ID_MAIN = 1,
+    SCREEN_ID_EXPLORER = 2,
+    SCREEN_ID_USB_DISK = 3,
+    SCREEN_ID_BURNER = 4,
+    SCREEN_ID_ABOUT = 5,
+    SCREEN_ID_TODO = 6,
+    SCREEN_ID_AI_CHATBOT = 7,
+    SCREEN_ID_WEATHER = 8,
+    SCREEN_ID_WIFI_SETTING = 9,
+    SCREEN_ID_WEATHER_VIEW = 10,
+    SCREEN_ID_MUSIC = 11,
+    _SCREEN_ID_LAST = 11
+};
+
 typedef struct _objects_t {
     lv_obj_t *main;
     lv_obj_t *explorer;
@@ -32,23 +50,25 @@ typedef struct _objects_t {
     lv_obj_t *obj10;
     lv_obj_t *obj11;
     lv_obj_t *obj12;
-    lv_obj_t *wifi_ssid;
-    lv_obj_t *wifi_pwd;
     lv_obj_t *obj13;
-    lv_obj_t *keyboard;
     lv_obj_t *obj14;
     lv_obj_t *obj15;
     lv_obj_t *obj16;
     lv_obj_t *obj17;
     lv_obj_t *obj18;
     lv_obj_t *obj19;
-    lv_obj_t *music_dropdown;
-    lv_obj_t *music_vol;
     lv_obj_t *obj20;
     lv_obj_t *obj21;
     lv_obj_t *obj22;
+    lv_obj_t *flm_file_name;
+    lv_obj_t *hex_file_name;
+    lv_obj_t *hex_check_sum;
+    lv_obj_t *hex_md5;
+    lv_obj_t *success_count;
+    lv_obj_t *burner_status;
     lv_obj_t *obj23;
     lv_obj_t *obj24;
+    lv_obj_t *loading;
     lv_obj_t *obj25;
     lv_obj_t *obj26;
     lv_obj_t *obj27;
@@ -56,31 +76,29 @@ typedef struct _objects_t {
     lv_obj_t *obj29;
     lv_obj_t *obj30;
     lv_obj_t *obj31;
-    lv_obj_t *flm_file_name;
-    lv_obj_t *hex_file_name;
-    lv_obj_t *hex_check_sum;
-    lv_obj_t *hex_md5;
-    lv_obj_t *success_count;
-    lv_obj_t *burner_status;
-    lv_obj_t *loading;
     lv_obj_t *obj32;
-    lv_obj_t *obj33;
-    lv_obj_t *obj34;
-    lv_obj_t *obj35;
-    lv_obj_t *obj36;
-    lv_obj_t *obj37;
-    lv_obj_t *obj38;
-    lv_obj_t *obj39;
     lv_obj_t *ai_chat_emoji;
     lv_obj_t *ai_chat_text;
+    lv_obj_t *wifi_ssid;
+    lv_obj_t *wifi_pwd;
+    lv_obj_t *obj33;
+    lv_obj_t *keyboard;
     lv_obj_t *weather_img;
     lv_obj_t *weather_city;
     lv_obj_t *weather_temperature;
     lv_obj_t *weather_status;
     lv_obj_t *music_bk_img;
-    lv_obj_t *obj40;
+    lv_obj_t *obj34;
+    lv_obj_t *obj35;
+    lv_obj_t *obj36;
     lv_obj_t *music_vol_text;
+    lv_obj_t *obj37;
+    lv_obj_t *obj38;
     lv_obj_t *music_play_pause_text;
+    lv_obj_t *obj39;
+    lv_obj_t *obj40;
+    lv_obj_t *music_dropdown;
+    lv_obj_t *music_vol;
     lv_obj_t *obj41;
     lv_obj_t *obj42;
     lv_obj_t *obj43;
@@ -88,20 +106,6 @@ typedef struct _objects_t {
 } objects_t;
 
 extern objects_t objects;
-
-enum ScreensEnum {
-    SCREEN_ID_MAIN = 1,
-    SCREEN_ID_EXPLORER = 2,
-    SCREEN_ID_USB_DISK = 3,
-    SCREEN_ID_BURNER = 4,
-    SCREEN_ID_ABOUT = 5,
-    SCREEN_ID_TODO = 6,
-    SCREEN_ID_AI_CHATBOT = 7,
-    SCREEN_ID_WEATHER = 8,
-    SCREEN_ID_WIFI_SETTING = 9,
-    SCREEN_ID_WEATHER_VIEW = 10,
-    SCREEN_ID_MUSIC = 11,
-};
 
 void create_screen_main();
 void delete_screen_main();
@@ -153,7 +157,6 @@ void tick_screen_by_id(enum ScreensEnum screenId);
 void tick_screen(int screen_index);
 
 void create_screens();
-
 
 #ifdef __cplusplus
 }

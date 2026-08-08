@@ -7,7 +7,7 @@
       "objID": "fd434352-2277-c4a8-e87e-e96cfcbf2305",
       "projectVersion": "v3",
       "projectType": "lvgl",
-      "lvglVersion": "9.0",
+      "lvglVersion": "9.5.0",
       "extensions": [],
       "imports": [],
       "flowSupport": true,
@@ -16,10 +16,14 @@
       "circularDisplay": false,
       "displayBorderRadius": 0,
       "darkTheme": true,
-      "colorFormat": "BGR",
+      "colorBpp": "16",
+      "bitmapColorFormat": "BGR",
       "resourceFiles": [],
       "hiddenWidgetLines": "dimmed",
-      "dimmedLinesOpacity": "20"
+      "dimmedLinesOpacity": "20",
+      "embedBitmaps": true,
+      "embedFonts": true,
+      "cacheFonts": false
     },
     "build": {
       "objID": "72794a43-a0fc-13c2-7eb5-67dd952141a4",
@@ -98,6 +102,7 @@
       "fileSystemPath": "",
       "lvglInclude": "lvgl.h",
       "screensLifetimeSupport": true,
+      "useDockerDesktop": true,
       "generateSourceCodeForEezFramework": true,
       "compressFlowDefinition": false,
       "executionQueueSize": 1000,
@@ -125,6 +130,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "usbDisk_loaded",
       "implementationType": "native"
@@ -134,6 +140,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "usb_disk_pressed",
       "implementationType": "native"
@@ -143,6 +150,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "explorer_loaded",
       "implementationType": "native"
@@ -152,6 +160,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "ui_burner_loaded",
       "implementationType": "native"
@@ -161,6 +170,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "ui_burner_btn_start",
       "implementationType": "native"
@@ -170,6 +180,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "ui_burner_unloaded",
       "implementationType": "native"
@@ -179,6 +190,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "todo_loaded",
       "implementationType": "native"
@@ -188,6 +200,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "wifi_setting_new",
       "implementationType": "native"
@@ -197,6 +210,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "weather_view_loaded",
       "implementationType": "native"
@@ -206,6 +220,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "music_loaded",
       "implementationType": "native"
@@ -215,6 +230,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "music_unload_start",
       "implementationType": "native"
@@ -224,6 +240,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "music_button_next",
       "implementationType": "native"
@@ -233,6 +250,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "music_button_pre",
       "implementationType": "native"
@@ -242,6 +260,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "music_button_pause",
       "implementationType": "native"
@@ -251,6 +270,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "music_vol_changed",
       "implementationType": "native"
@@ -260,6 +280,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "music_list_changed",
       "implementationType": "native"
@@ -269,6 +290,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "ui_main_loaded",
       "implementationType": "native"
@@ -278,6 +300,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "ui_main_unload_start",
       "implementationType": "native"
@@ -287,6 +310,7 @@
       "components": [],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "usbDisk_unlosd_start",
       "implementationType": "native"
@@ -406,7 +430,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "5bb5c9f6-506b-4693-9f74-fb14b3ed3ab6",
@@ -457,7 +482,8 @@
                   "text": "烧录器",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -563,7 +589,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "23792bba-d0b6-4d5a-be54-b57ec6d66d32",
@@ -613,7 +640,8 @@
                   "text": "文件管理",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -719,7 +747,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "33bfb564-90a6-4e4c-a1a2-d9570e827433",
@@ -769,7 +798,8 @@
                   "text": "U盘",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -875,7 +905,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "bd3652ea-8fbb-4796-91e0-d3b7ddb872e5",
@@ -925,7 +956,8 @@
                   "text": "音乐",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -1031,7 +1063,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "42b9c388-4d43-4dca-f50c-1f080d0d13ac",
@@ -1081,7 +1114,8 @@
                   "text": "WIFI",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -1187,7 +1221,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "25d9b37f-9729-45d6-fc8c-9e93257a52bd",
@@ -1238,7 +1273,8 @@
                   "text": "查询天气",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -1344,7 +1380,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "402ab48c-223c-41cd-82d3-9b42aac432c5",
@@ -1394,7 +1431,8 @@
                   "text": "摄像头",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -1500,7 +1538,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "e8cff6ba-9a16-43cc-b08a-983fa42b1b85",
@@ -1550,7 +1589,8 @@
                   "text": "语音识别",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -1656,7 +1696,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "64aa6f4c-11da-4693-9d30-9911f749f442",
@@ -1706,7 +1747,8 @@
                   "text": "小智对话",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -1812,7 +1854,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "15166602-70ca-4dbe-9509-42a63b25197a",
@@ -1863,7 +1906,8 @@
                   "text": "6D传感器",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -1969,7 +2013,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "4706c8d7-abbb-4eaf-84d7-e9a662b23dcb",
@@ -2020,7 +2065,8 @@
                   "text": "关于",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -2399,6 +2445,7 @@
         }
       ],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "main",
       "left": 0,
@@ -2464,6 +2511,7 @@
       ],
       "connectionLines": [],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "explorer",
       "left": 0,
@@ -2649,6 +2697,7 @@
         }
       ],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "usbDisk",
       "left": 0,
@@ -2748,7 +2797,8 @@
               "text": "ARM Program Tool",
               "textType": "literal",
               "longMode": "WRAP",
-              "recolor": false
+              "recolor": false,
+              "useStaticText": true
             },
             {
               "objID": "c7859530-c272-497e-e74c-04722a4e661e",
@@ -2834,7 +2884,8 @@
                       "text": "MCU: ",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     },
                     {
                       "objID": "65caefef-909e-4461-df4c-fdeb76da892e",
@@ -2877,7 +2928,8 @@
                       "text": "NA",
                       "textType": "literal",
                       "longMode": "SCROLL_CIRCULAR",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     }
                   ],
                   "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -2966,7 +3018,8 @@
                       "text": "Hex: ",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     },
                     {
                       "objID": "d40335e8-41e6-453b-f09d-43505ad2db30",
@@ -3009,7 +3062,8 @@
                       "text": "NA",
                       "textType": "literal",
                       "longMode": "SCROLL_CIRCULAR",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     }
                   ],
                   "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -3098,7 +3152,8 @@
                       "text": "CheckSum: ",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     },
                     {
                       "objID": "0b1b9d13-4040-4e28-8066-a8e60953bfea",
@@ -3141,7 +3196,8 @@
                       "text": "NA",
                       "textType": "literal",
                       "longMode": "SCROLL",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     }
                   ],
                   "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -3230,7 +3286,8 @@
                       "text": "MD5: ",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     },
                     {
                       "objID": "515901ef-e992-4d23-ff3c-1b1043f670d5",
@@ -3280,7 +3337,8 @@
                       "text": "NA",
                       "textType": "literal",
                       "longMode": "SCROLL",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     }
                   ],
                   "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -3369,7 +3427,8 @@
                       "text": "Success: ",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     },
                     {
                       "objID": "ab70371f-d59e-4693-9300-867c29a412f8",
@@ -3412,7 +3471,8 @@
                       "text": "0",
                       "textType": "literal",
                       "longMode": "SCROLL",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     }
                   ],
                   "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -3514,7 +3574,8 @@
               "text": "Status:",
               "textType": "literal",
               "longMode": "WRAP",
-              "recolor": false
+              "recolor": false,
+              "useStaticText": true
             },
             {
               "objID": "d7ad7e33-adba-4e6a-890c-46bd7695a10e",
@@ -3567,7 +3628,8 @@
               "text": "Success",
               "textType": "literal",
               "longMode": "WRAP",
-              "recolor": false
+              "recolor": false,
+              "useStaticText": true
             },
             {
               "objID": "5e5a839a-3894-4e7d-df6f-fa8ac29c7e6c",
@@ -3648,7 +3710,8 @@
                   "text": "Start",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_ON_FOCUS|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -3754,7 +3817,8 @@
                   "text": "",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_ON_FOCUS|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -3855,7 +3919,8 @@
                   "text": "Loading...",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -4009,6 +4074,7 @@
         }
       ],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "burner",
       "left": 0,
@@ -4101,7 +4167,8 @@
               "text": "About",
               "textType": "literal",
               "longMode": "WRAP",
-              "recolor": false
+              "recolor": false,
+              "useStaticText": true
             },
             {
               "objID": "538b2bf8-47d8-46a0-d4bc-373f37472ccc",
@@ -4172,7 +4239,8 @@
                   "text": "CPU: ESP32S3  @240MHz",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 },
                 {
                   "objID": "fd50d770-93a4-4f03-ef28-193efbe49afb",
@@ -4221,7 +4289,8 @@
                   "text": "RAM: 2M",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 },
                 {
                   "objID": "3d192331-59e9-4386-f80f-c62d2294c413",
@@ -4270,7 +4339,8 @@
                   "text": "Flash: 16M",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 },
                 {
                   "objID": "6c52b018-9338-4f03-aa99-cc11dc2ebf06",
@@ -4319,7 +4389,8 @@
                   "text": "System:  FreeRTOS",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 },
                 {
                   "objID": "ac04726d-dc4b-4973-e22f-54339464d2dc",
@@ -4368,7 +4439,8 @@
                   "text": "UI:  LVGL 9.2.2",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 },
                 {
                   "objID": "c92cf350-cb0b-43e1-ee1c-21718e8702ba",
@@ -4417,7 +4489,8 @@
                   "text": "Author:  RTSystem",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -4503,6 +4576,7 @@
         }
       ],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "about",
       "left": 0,
@@ -4609,6 +4683,7 @@
         }
       ],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "todo",
       "left": 0,
@@ -4717,7 +4792,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "40a62232-5fb0-48f0-e145-b18e66f8fdb9",
@@ -4767,7 +4843,8 @@
                   "text": "Text",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -4861,7 +4938,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "2db3a778-78ee-442d-e839-192ce8449854",
@@ -4904,7 +4982,8 @@
                   "text": "Textkldvclxkjmvlkcxmjxcv\ndkljflksdjflkdsjflkldks\nkdjflks\ndlfkjsdl\\xEF\\x80\\x8C\n",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -4993,6 +5072,7 @@
         }
       ],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "ai_chatbot",
       "left": 0,
@@ -5092,6 +5172,7 @@
         }
       ],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "weather",
       "left": 0,
@@ -5219,7 +5300,8 @@
                       "text": "SSID: ",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     },
                     {
                       "objID": "2594ce01-68fe-44eb-c702-7b323d0cd81b",
@@ -5374,7 +5456,8 @@
                       "text": "password: ",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     },
                     {
                       "objID": "ca78e890-5218-439a-c5ef-c70f85a49008",
@@ -5570,7 +5653,8 @@
                   "text": "Confirm",
                   "textType": "literal",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_ON_FOCUS|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -5838,6 +5922,7 @@
         }
       ],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "wifi_setting",
       "left": 0,
@@ -5954,7 +6039,8 @@
                   "pivotY": 0,
                   "zoom": 256,
                   "angle": 0,
-                  "innerAlign": "CENTER"
+                  "innerAlign": "CENTER",
+                  "sizeMode": "VIRTUAL"
                 },
                 {
                   "objID": "67da57fa-83e0-4945-db67-8de2f878014d",
@@ -6026,7 +6112,8 @@
                       "text": "NA",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     },
                     {
                       "objID": "55b9d3d9-3186-4619-dfa3-77e15828c3c5",
@@ -6076,7 +6163,8 @@
                       "text": "NA °C",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     },
                     {
                       "objID": "8e51ea69-192d-4f9d-832e-af290f45f0f0",
@@ -6126,7 +6214,8 @@
                       "text": "NA",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     }
                   ],
                   "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLLABLE|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -6244,6 +6333,7 @@
         }
       ],
       "localVariables": [],
+      "componentGroups": [],
       "userProperties": [],
       "name": "weather_view",
       "left": 0,
@@ -6338,7 +6428,8 @@
               "pivotY": 0,
               "zoom": 256,
               "angle": 0,
-              "innerAlign": "CENTER"
+              "innerAlign": "CENTER",
+              "sizeMode": "VIRTUAL"
             },
             {
               "objID": "8e74c534-a235-446e-ca7e-fd1bf2333bb6",
@@ -6419,7 +6510,8 @@
                   "text": "LVGL.LV_SYMBOL_CLOSE",
                   "textType": "expression",
                   "longMode": "WRAP",
-                  "recolor": false
+                  "recolor": false,
+                  "useStaticText": true
                 }
               ],
               "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_ON_FOCUS|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -6549,7 +6641,8 @@
                       "text": "v",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     }
                   ],
                   "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_ON_FOCUS|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -6655,7 +6748,8 @@
                       "text": "LVGL.LV_SYMBOL_PREV",
                       "textType": "expression",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     }
                   ],
                   "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_ON_FOCUS|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -6761,7 +6855,8 @@
                       "text": "||",
                       "textType": "literal",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     }
                   ],
                   "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_ON_FOCUS|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -6867,7 +6962,8 @@
                       "text": "LVGL.LV_SYMBOL_NEXT",
                       "textType": "expression",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     }
                   ],
                   "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_ON_FOCUS|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -6973,7 +7069,8 @@
                       "text": "LVGL.LV_SYMBOL_LIST",
                       "textType": "expression",
                       "longMode": "WRAP",
-                      "recolor": false
+                      "recolor": false,
+                      "useStaticText": true
                     }
                   ],
                   "widgetFlags": "CLICK_FOCUSABLE|GESTURE_BUBBLE|PRESS_LOCK|SCROLL_CHAIN_HOR|SCROLL_CHAIN_VER|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_ON_FOCUS|SCROLL_WITH_ARROW|SNAPPABLE",
@@ -7093,7 +7190,8 @@
               "optionsType": "literal",
               "selected": 0,
               "selectedType": "literal",
-              "direction": "top"
+              "direction": "top",
+              "useStaticText": true
             },
             {
               "objID": "f7dabd4f-faa5-4843-f954-b851049f5198",
@@ -7269,6 +7367,7 @@
           "native": false
         }
       ],
+      "componentGroups": [],
       "userProperties": [],
       "name": "music",
       "left": 0,
@@ -7309,7 +7408,7 @@
       "glyphs": [],
       "lvglRanges": "32-127",
       "lvglSymbols": "烧录器文件管理关于U盘音乐摄像头语音识别传感器小智对话查询天气",
-      "lvglBinFile": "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",
+      "lvglAdditionalSources": [],
       "lvglGlyphs": {
         "encodings": [],
         "symbols": "烧录器"

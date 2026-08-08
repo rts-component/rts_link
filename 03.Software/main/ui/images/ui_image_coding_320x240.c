@@ -8,12 +8,13 @@
 
 #if defined(LV_LVGL_H_INCLUDE_SIMPLE)
 #include "lvgl.h"
+#elif defined(LV_LVGL_H_INCLUDE_SYSTEM)
+#include <lvgl.h>
 #elif defined(LV_BUILD_TEST)
 #include "../lvgl.h"
 #else
 #include "lvgl/lvgl.h"
 #endif
-
 
 #ifndef LV_ATTRIBUTE_MEM_ALIGN
 #define LV_ATTRIBUTE_MEM_ALIGN
@@ -7529,13 +7530,16 @@ uint8_t img_coding_320x240_map[] = {
 };
 
 const lv_image_dsc_t img_coding_320x240 = {
-  .header.magic = LV_IMAGE_HEADER_MAGIC,
-  .header.cf = LV_COLOR_FORMAT_RAW,
-  .header.flags = 0,
-  .header.w = 0,
-  .header.h = 0,
-  .header.stride = 0,
+  .header = {
+    .magic = LV_IMAGE_HEADER_MAGIC,
+    .cf = LV_COLOR_FORMAT_RAW,
+    .flags = 0,
+    .w = 0,
+    .h = 0,
+    .stride = 0,
+    .reserved_2 = 0,
+  },
   .data_size = sizeof(img_coding_320x240_map),
   .data = img_coding_320x240_map,
+  .reserved = NULL,
 };
-

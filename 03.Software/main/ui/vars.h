@@ -10,8 +10,6 @@ extern "C" {
 
 // enum declarations
 
-
-
 // Flow global variables
 
 enum FlowGlobalVariables {
@@ -22,7 +20,6 @@ enum FlowGlobalVariables {
 
 extern bool get_var_usb_disk_exit();
 extern void set_var_usb_disk_exit(bool value);
-
 
 #ifdef __cplusplus
 }
