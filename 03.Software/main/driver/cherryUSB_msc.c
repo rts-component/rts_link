@@ -7,6 +7,7 @@
 #include "usbd_msc.h"
 #include "esp_log.h"
 #include "esp_check.h"
+#include "sdmmc_cmd.h"
 static const char *TAG = "cherryUSB_msc";
 
 #define MSC_IN_EP          0x81

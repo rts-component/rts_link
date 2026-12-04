@@ -6,9 +6,8 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_check.h"
+#include "driver_iic.h"
 #include "driver_pca9557.h"
-
-#define BSP_I2C_NUM               (0)
 
 // 音频
 #define VOLUME_DEFAULT            60
@@ -116,6 +115,8 @@ static esp_codec_dev_handle_t es8311_init(void)
     audio_codec_i2c_cfg_t i2c_cfg = {
         .port = BSP_I2C_NUM,
         .addr = ES8311_CODEC_DEFAULT_ADDR,
+        .bus_handle = driver_iic_get_bus(),
+        .clock_speed_hz = BSP_I2C_FREQ_HZ,
     };
     const audio_codec_ctrl_if_t *i2c_ctrl_if = audio_codec_new_i2c_ctrl(&i2c_cfg);
     assert(i2c_ctrl_if);
@@ -168,10 +169,10 @@ static esp_err_t _audio_player_mute_fn(AUDIO_PLAYER_MUTE_SETTING setting)
 }
 
 // 播放音乐函数 播放音乐的时候 会不断进入
-static esp_err_t _audio_player_write_fn(void *audio_buffer, size_t len, size_t *bytes_written, uint32_t timeout_ms)
+static esp_err_t _audio_player_write_fn(const void *audio_buffer, size_t len, size_t *bytes_written, uint32_t timeout_ms)
 {
     esp_err_t ret = ESP_OK;
-    ret = esp_codec_dev_write(play_dev_handle, audio_buffer, len);
+    ret = esp_codec_dev_write(play_dev_handle, (void *)audio_buffer, len);
     *bytes_written = len;
 
     return ret;

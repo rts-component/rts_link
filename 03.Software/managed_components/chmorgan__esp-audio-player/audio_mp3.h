@@ -1,7 +1,7 @@
 #pragma once
 
-#include <stdio.h>
 #include "audio_decode_types.h"
+#include "audio_stream_io.h"
 #include "mp3dec.h"
 
 typedef struct {
@@ -21,6 +21,8 @@ typedef struct {
     char flag;          /*!< Flag byte, use Bit[7..5] only */
     char size[4];       /*!< TAG size */
 } __attribute__((packed)) mp3_id3_header_v2_t;
+
+uint32_t mp3_id3v2_tag_size(const mp3_id3_header_v2_t *tag);
 
 typedef struct {
     // Constants below
@@ -44,5 +46,5 @@ typedef struct {
     bool eof_reached;
 } mp3_instance;
 
-bool is_mp3(FILE *fp);
-DECODE_STATUS decode_mp3(HMP3Decoder mp3_decoder, FILE *fp, decode_data *pData, mp3_instance *pInstance);
+bool is_mp3(audio_stream_io_handle_t io);
+DECODE_STATUS decode_mp3(HMP3Decoder mp3_decoder, audio_stream_io_handle_t io, decode_data *pData, mp3_instance *pInstance);

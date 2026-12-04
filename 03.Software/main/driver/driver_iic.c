@@ -1,22 +1,29 @@
 #include "driver_iic.h"
 
+static i2c_master_bus_handle_t i2c_bus_handle = NULL;
+
 esp_err_t driver_iic_init(void)
 {
-    static bool is_inited = false;
     esp_err_t ret = ESP_OK;
 
-    if(is_inited) return ESP_OK;
+    if(i2c_bus_handle) return ESP_OK;
 
-    i2c_config_t i2c_conf = {
-        .mode = I2C_MODE_MASTER,
+    i2c_master_bus_config_t i2c_conf = {
+        .i2c_port = BSP_I2C_NUM,
         .sda_io_num = BSP_I2C_SDA,
-        .sda_pullup_en = GPIO_PULLUP_ENABLE,
         .scl_io_num = BSP_I2C_SCL,
-        .scl_pullup_en = GPIO_PULLUP_ENABLE,
-        .master.clk_speed = BSP_I2C_FREQ_HZ};
-    i2c_param_config(BSP_I2C_NUM, &i2c_conf);
-    ret = i2c_driver_install(BSP_I2C_NUM, i2c_conf.mode, 0, 0, 0);
+        .clk_source = I2C_CLK_SRC_DEFAULT,
+        .glitch_ignore_cnt = 7,
+        .flags = {
+            .enable_internal_pullup = true,
+        },
+    };
+    ret = i2c_new_master_bus(&i2c_conf, &i2c_bus_handle);
 
-    if(ret == ESP_OK) is_inited = true;
     return ret;
+}
+
+i2c_master_bus_handle_t driver_iic_get_bus(void)
+{
+    return i2c_bus_handle;
 }

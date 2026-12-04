@@ -4,13 +4,31 @@ if("${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}" VERSION_LESS "4.4")
     return()
 endif()
 
+# Use the cmakev2-native build when running under cmakev2. The v1 code below
+# stays as is for legacy IDF builds.
+if(IDF_BUILD_V2)
+    include(CMakeLists_v2.txt)
+    return()
+endif()
+
+set(ADD_SRCS "")
+set(ADD_LIBS "")
+set(PRIV_REQ "")
+# The PPA driver exists on every target since ESP-IDF 5.3 (empty without a PPA)
+if(EXISTS "${IDF_PATH}/components/esp_driver_ppa")
+    list(APPEND ADD_SRCS "src/common/ppa/lcd_ppa.c")
+    list(APPEND ADD_LIBS idf::esp_driver_ppa)
+    list(APPEND PRIV_REQ esp_driver_ppa)
+endif()
+
 # This component uses a CMake workaround, so we can compile esp_lvgl_port for both LVGL8.x and LVGL9.x
 # At the time of idf_component_register() we don't know which LVGL version is used, so we only register an INTERFACE component (with no sources)
 # Later, when we know the LVGL version, we create another CMake library called 'lvgl_port_lib' and link it to the 'esp_lvgl_port' INTERFACE component
 idf_component_register(
         INCLUDE_DIRS "include"
         PRIV_INCLUDE_DIRS "priv_include"
-        REQUIRES "esp_lcd")
+        REQUIRES "esp_lcd"
+        PRIV_REQUIRES "${PRIV_REQ}")
 
 # Get LVGL version
 idf_build_get_property(build_components BUILD_COMPONENTS)
@@ -39,8 +57,6 @@ endif()
 
 # Add LVGL port extensions
 set(PORT_PATH "src/${PORT_FOLDER}")
-set(ADD_SRCS "")
-set(ADD_LIBS "")
 
 idf_build_get_property(build_components BUILD_COMPONENTS)
 if("espressif__button" IN_LIST build_components)
@@ -67,11 +83,26 @@ if("knob" IN_LIST build_components)
     list(APPEND ADD_SRCS "${PORT_PATH}/esp_lvgl_port_knob.c")
     list(APPEND ADD_LIBS idf::knob)
 endif()
-if("espressif__usb_host_hid" IN_LIST build_components)
+if("cherry-embedded__cherryusb" IN_LIST build_components)
+    idf_component_get_property(cherryusb_dir cherry-embedded__cherryusb COMPONENT_DIR)
+    list(APPEND ADD_SRCS
+        "${cherryusb_dir}/platform/lvgl/usbh_hid_lvgl.c"
+        "${cherryusb_dir}/platform/lvgl/image_cursor.c"
+        "${PORT_PATH}/esp_lvgl_port_usbhid_cherryusb.c"
+    )
+    list(APPEND ADD_LIBS idf::cherry-embedded__cherryusb)
+elseif("cherryusb" IN_LIST build_components)
+    idf_component_get_property(cherryusb_dir cherryusb COMPONENT_DIR)
+    list(APPEND ADD_SRCS
+        "${cherryusb_dir}/platform/lvgl/usbh_hid_lvgl.c"
+        "${cherryusb_dir}/platform/lvgl/image_cursor.c"
+        "${PORT_PATH}/esp_lvgl_port_usbhid_cherryusb.c"
+    )
+    list(APPEND ADD_LIBS idf::cherryusb)
+elseif("espressif__usb_host_hid" IN_LIST build_components)
     list(APPEND ADD_SRCS "${PORT_PATH}/esp_lvgl_port_usbhid.c" "images/${PORT_FOLDER}/img_cursor.c")
     list(APPEND ADD_LIBS idf::espressif__usb_host_hid)
-endif()
-if("usb_host_hid" IN_LIST build_components)
+elseif("usb_host_hid" IN_LIST build_components)
     list(APPEND ADD_SRCS "${PORT_PATH}/esp_lvgl_port_usbhid.c" "images/${PORT_FOLDER}/img_cursor.c")
     list(APPEND ADD_LIBS idf::usb_host_hid)
 endif()
@@ -100,6 +131,7 @@ if((lvgl_ver VERSION_GREATER_EQUAL "9.1.0") AND (lvgl_ver VERSION_LESS "9.2.0"))
         set_property(TARGET ${COMPONENT_LIB} APPEND PROPERTY INTERFACE_LINK_LIBRARIES "-u lv_color_blend_to_rgb565_esp")
         set_property(TARGET ${COMPONENT_LIB} APPEND PROPERTY INTERFACE_LINK_LIBRARIES "-u lv_color_blend_to_rgb888_esp")
         set_property(TARGET ${COMPONENT_LIB} APPEND PROPERTY INTERFACE_LINK_LIBRARIES "-u lv_rgb565_blend_normal_to_rgb565_esp")
+        set_property(TARGET ${COMPONENT_LIB} APPEND PROPERTY INTERFACE_LINK_LIBRARIES "-u lv_rgb888_blend_normal_to_rgb888_esp")
     endif()
 endif()
 

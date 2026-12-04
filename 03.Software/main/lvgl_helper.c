@@ -8,13 +8,15 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_check.h"
-#include "driver/i2c.h"
+#include "driver/i2c_master.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_lcd_panel_io.h"
+#include "esp_lcd_io_i2c.h"
 #include "esp_lcd_panel_vendor.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lvgl_port.h"
+#include "driver_iic.h"
 #include "driver_pca9557.h"
 #include "esp_lcd_touch_ft5x06.h"
 #include "ui.h"
@@ -28,7 +30,7 @@
 #define EXAMPLE_LCD_PIXEL_CLK_HZ     (80 * 1000 * 1000)
 #define EXAMPLE_LCD_CMD_BITS         (8)
 #define EXAMPLE_LCD_PARAM_BITS       (8)
-#define EXAMPLE_LCD_COLOR_SPACE      (ESP_LCD_COLOR_SPACE_RGB)
+#define EXAMPLE_LCD_RGB_ELEM_ORDER   (LCD_RGB_ELEMENT_ORDER_RGB)
 #define EXAMPLE_LCD_BITS_PER_PIXEL   (16)
 #define EXAMPLE_LCD_DRAW_BUFF_DOUBLE (1)
 #define EXAMPLE_LCD_DRAW_BUFF_HEIGHT (50)
@@ -89,9 +91,9 @@ static esp_err_t app_lcd_init(void)
 
     ESP_LOGD(TAG, "Install LCD driver");
     const esp_lcd_panel_dev_config_t panel_config = {
-        .reset_gpio_num = EXAMPLE_LCD_GPIO_RST,
-        .color_space = EXAMPLE_LCD_COLOR_SPACE,
+        .rgb_ele_order = EXAMPLE_LCD_RGB_ELEM_ORDER,
         .bits_per_pixel = EXAMPLE_LCD_BITS_PER_PIXEL,
+        .reset_gpio_num = EXAMPLE_LCD_GPIO_RST,
     };
     ESP_GOTO_ON_ERROR(esp_lcd_new_panel_st7789(lcd_io, &panel_config, &lcd_panel), err, TAG, "New panel failed");
 
@@ -144,7 +146,7 @@ static esp_err_t app_touch_init(void)
     };
     esp_lcd_panel_io_handle_t tp_io_handle = NULL;
     const esp_lcd_panel_io_i2c_config_t tp_io_config = ESP_LCD_TOUCH_IO_I2C_FT5x06_CONFIG();
-    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_i2c((esp_lcd_i2c_bus_handle_t)BSP_I2C_NUM, &tp_io_config, &tp_io_handle), TAG, "");
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_i2c(driver_iic_get_bus(), &tp_io_config, &tp_io_handle), TAG, "");
     return esp_lcd_touch_new_i2c_ft5x06(tp_io_handle, &tp_cfg, &touch_handle);
 }
 

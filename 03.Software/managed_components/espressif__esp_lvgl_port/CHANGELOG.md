@@ -1,5 +1,88 @@
 # Changelog
 
+## 2.9.2
+
+### Fixes
+
+- Fixed build with LVGL 9.0 - 9.2 (`LV_COLOR_FORMAT_RGB565_SWAPPED` needs LVGL 9.3)
+- Replaced LVGL v8 API names in the LVGL9 port with the LVGL 9 names (the v8 names are deprecated aliases in LVGL 9)
+- Fixed build with `CONFIG_LVGL_PORT_ENABLE_PPA` on ESP32-S31
+
+## 2.9.1
+
+### Fixes
+
+- Fixed double RGB565 byte swap when PPA rotation and `swap_bytes` are both enabled
+
+## 2.9.0
+
+### Features
+
+- Support for CherryUSB stack (input device)
+
+### Fixes
+
+- Fixed callbacks for DPI by IDF update (`on_refresh_done` --> `on_frame_buf_complete`)
+
+## 2.8.0
+
+### Features
+
+- Supported RGB/MIPI-DSI interfaces for chips by SOC_*
+- Added ESP32P4 support to RGB Example
+- Updated support for RGB565 swapped color format
+- Supported LCD_RGB_ISR_IRAM_SAFE for RGB panels
+
+## 2.7.2
+
+### Features
+
+- Added a new event type for encoder events
+
+### Fixes
+
+- Encoder usage no longer causes unexpected touch controller readings - https://github.com/espressif/esp-bsp/issues/700
+
+## 2.7.1
+
+### Features
+- Added option to include a rounder callback
+
+### Fixes
+- Fixed deinitialization of the task which was created with caps - https://github.com/espressif/esp-bsp/issues/680
+- Call lv_deinit() - https://github.com/espressif/esp-bsp/issues/635
+- Fixed PPA rotation for IDF6
+
+## 2.7.0
+
+### Features
+
+- Added support for multi-touch gestures.
+
+## 2.6.3
+
+### Fixes
+- Improved and fixed deinit function (remove semaphore) - https://github.com/espressif/esp-bsp/issues/673
+
+## 2.6.2
+
+- Changed minimum IDF version to IDF5.1
+
+## 2.6.1
+
+### Features
+- Added option to place LVGL task stack to external RAM
+- Fixed callback for RGB display for IDF6
+
+### Fixes
+- Register button callbacks only if encoder_enter is set https://github.com/espressif/esp-bsp/pull/571/files
+
+## 2.6.0
+
+### Features
+- Scaling feature in touch
+- Added support for PPA rotation in LVGL9 (available for ESP32-P4)
+
 ## 2.5.0
 
 ### Features (Functional change for button v4 users)

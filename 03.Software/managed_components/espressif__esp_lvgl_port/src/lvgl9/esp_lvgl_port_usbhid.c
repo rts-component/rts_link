@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
+ * SPDX-FileCopyrightText: 2024-2026 Espressif Systems (Shanghai) CO LTD
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -18,7 +18,7 @@
 #include "usb/hid_usage_mouse.h"
 
 /* LVGL image of cursor */
-LV_IMG_DECLARE(img_cursor)
+LV_IMAGE_DECLARE(img_cursor);
 
 static const char *TAG = "LVGL";
 
@@ -58,7 +58,8 @@ static lvgl_port_usb_hid_ctx_t *lvgl_port_hid_init(void);
 static void lvgl_port_usb_hid_task(void *arg);
 static void lvgl_port_usb_hid_read_mouse(lv_indev_t *indev_drv, lv_indev_data_t *data);
 static void lvgl_port_usb_hid_read_kb(lv_indev_t *indev_drv, lv_indev_data_t *data);
-static void lvgl_port_usb_hid_callback(hid_host_device_handle_t hid_device_handle, const hid_host_driver_event_t event, void *arg);
+static void lvgl_port_usb_hid_callback(hid_host_device_handle_t hid_device_handle, const hid_host_driver_event_t event,
+                                       void *arg);
 
 /*******************************************************************************
 * Local variables
@@ -97,7 +98,7 @@ lv_indev_t *lvgl_port_add_usb_hid_mouse_input(const lvgl_port_hid_mouse_cfg_t *m
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_mode(indev, LV_INDEV_MODE_EVENT);
     lv_indev_set_read_cb(indev, lvgl_port_usb_hid_read_mouse);
-    lv_indev_set_disp(indev, mouse_cfg->disp);
+    lv_indev_set_display(indev, mouse_cfg->disp);
     lv_indev_set_driver_data(indev, hid_ctx);
     hid_ctx->mouse.indev = indev;
     lvgl_port_unlock();
@@ -105,8 +106,8 @@ lv_indev_t *lvgl_port_add_usb_hid_mouse_input(const lvgl_port_hid_mouse_cfg_t *m
     /* Set image of cursor */
     lv_obj_t *cursor = mouse_cfg->cursor_img;
     if (cursor == NULL) {
-        cursor = lv_img_create(lv_scr_act());
-        lv_img_set_src(cursor, &img_cursor);
+        cursor = lv_image_create(lv_screen_active());
+        lv_image_set_src(cursor, &img_cursor);
     }
     lv_indev_set_cursor(indev, cursor);
 
@@ -131,7 +132,7 @@ lv_indev_t *lvgl_port_add_usb_hid_keyboard_input(const lvgl_port_hid_keyboard_cf
     lv_indev_set_type(indev, LV_INDEV_TYPE_KEYPAD);
     lv_indev_set_mode(indev, LV_INDEV_MODE_EVENT);
     lv_indev_set_read_cb(indev, lvgl_port_usb_hid_read_kb);
-    lv_indev_set_disp(indev, keyboard_cfg->disp);
+    lv_indev_set_display(indev, keyboard_cfg->disp);
     lv_indev_set_driver_data(indev, hid_ctx);
     hid_ctx->kb.indev = indev;
     lvgl_port_unlock();
@@ -273,7 +274,8 @@ static char usb_hid_get_keyboard_char(uint8_t key, uint8_t shift)
     return ret_key;
 }
 
-static void lvgl_port_usb_hid_host_interface_callback(hid_host_device_handle_t hid_device_handle, const hid_host_interface_event_t event, void *arg)
+static void lvgl_port_usb_hid_host_interface_callback(hid_host_device_handle_t hid_device_handle,
+        const hid_host_interface_event_t event, void *arg)
 {
     hid_host_dev_params_t dev;
     hid_host_device_get_params(hid_device_handle, &dev);
@@ -413,7 +415,8 @@ static void lvgl_port_usb_hid_read_mouse(lv_indev_t *indev_drv, lv_indev_data_t 
 
     lv_display_t *disp = lv_indev_get_display(indev_drv);
     assert(disp);
-    if (lv_display_get_rotation(disp) == LV_DISPLAY_ROTATION_0 || lv_display_get_rotation(disp) == LV_DISPLAY_ROTATION_180) {
+    if (lv_display_get_rotation(disp) == LV_DISPLAY_ROTATION_0
+            || lv_display_get_rotation(disp) == LV_DISPLAY_ROTATION_180) {
         width = lv_display_get_physical_horizontal_resolution(disp);
         height = lv_display_get_vertical_resolution(disp);
     } else {
@@ -476,7 +479,8 @@ static void lvgl_port_usb_hid_read_kb(lv_indev_t *indev_drv, lv_indev_data_t *da
     }
 }
 
-static void lvgl_port_usb_hid_callback(hid_host_device_handle_t hid_device_handle, const hid_host_driver_event_t event, void *arg)
+static void lvgl_port_usb_hid_callback(hid_host_device_handle_t hid_device_handle, const hid_host_driver_event_t event,
+                                       void *arg)
 {
     lvgl_port_usb_hid_ctx_t *hid_ctx = (lvgl_port_usb_hid_ctx_t *)arg;
 

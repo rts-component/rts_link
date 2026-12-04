@@ -207,11 +207,11 @@ static __always_inline void PIN_nRESET_OUT(uint32_t bit)
 #endif
 }
 
-#include "../../../esp_timer/private_include/esp_timer_impl.h"
+#include "esp_timer.h"
 
 static __always_inline uint32_t TIMESTAMP_GET()
 {
-    return esp_timer_impl_get_counter_reg();
+    return (uint32_t)esp_timer_get_time();
 }
 
 static inline void DAP_SETUP(void)

@@ -24,10 +24,12 @@ idf_component_register(
     "ui"
     "actions"
     "cherry_dap"
-    REQUIRES cmsis-dap rts_elf rts_libihex esp_wifi nvs_flash esp_http_client json usb rtt_view CherryRB
-    PRIV_REQUIRES "${priv_requires}"
-    PRIV_REQUIRES spi_flash
-    PRIV_REQUIRES esp_timer
+    REQUIRES cmsis-dap rts_elf rts_libihex esp_wifi nvs_flash esp_http_client cjson rtt_view CherryRB
+    esp_driver_gpio esp_driver_i2c esp_driver_i2s esp_driver_sdmmc esp_driver_spi esp_lcd
+    PRIV_REQUIRES
+    "${priv_requires}"
+    spi_flash
+    esp_timer
     )
 add_compile_definitions(LV_LVGL_H_INCLUDE_SIMPLE)
 add_definitions(-DCONFIG_CHERRYUSB_DEVICE_DCD="dwc2_esp")

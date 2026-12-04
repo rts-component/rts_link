@@ -52,6 +52,7 @@
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "driver/i2s_std.h"
+#include "audio_stream_io.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -105,6 +106,20 @@ typedef void (*audio_player_cb_t)(audio_player_cb_ctx_t *);
 esp_err_t audio_player_play(FILE *fp);
 
 /**
+ * @brief Play audio from a stream I/O interface.
+ *
+ * Will interrupt a present playback and start the new playback
+ * as soon as possible.
+ *
+ * @param io - Stream I/O handle. Will be closed by the audio system
+ *             when the playback has completed or in the event of a playback error.
+ * @return
+ *    - ESP_OK: Success in queuing play request
+ *    - Others: Fail
+ */
+esp_err_t audio_player_play_io(audio_stream_io_handle_t io);
+
+/**
  * @brief Pause playback
  *
  * @return
@@ -151,7 +166,8 @@ typedef enum {
 
 typedef esp_err_t (*audio_player_mute_fn)(AUDIO_PLAYER_MUTE_SETTING setting);
 typedef esp_err_t (*audio_reconfig_std_clock)(uint32_t rate, uint32_t bits_cfg, i2s_slot_mode_t ch);
-typedef esp_err_t (*audio_player_write_fn)(void *audio_buffer, size_t len, size_t *bytes_written, uint32_t timeout_ms);
+typedef esp_err_t (*audio_player_write_fn)(const void *audio_buffer, size_t len, size_t *bytes_written, uint32_t timeout_ms);
+typedef esp_err_t (*audio_player_write_fn2)(const void *audio_buffer, size_t len, size_t *bytes_written, uint32_t timeout_ms, void *ctx);
 
 typedef struct {
     audio_player_mute_fn mute_fn;
@@ -159,6 +175,10 @@ typedef struct {
     audio_player_write_fn write_fn;
     UBaseType_t priority; /*< FreeRTOS task priority */
     BaseType_t coreID; /*< ESP32 core ID */
+    bool force_stereo; /*< upmix mono -> stereo */
+
+    audio_player_write_fn2 write_fn2;
+    void *write_ctx;
 } audio_player_config_t;
 
 /**

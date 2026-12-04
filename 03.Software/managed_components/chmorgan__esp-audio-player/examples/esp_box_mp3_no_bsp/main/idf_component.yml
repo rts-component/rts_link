@@ -1,0 +1,7 @@
+dependencies:
+  chmorgan/esp-audio-player:
+    version: '*'
+  espressif/esp_codec_dev: 1.6.2
+  idf: '>=6.0,<7.0'
+targets:
+- esp32s3

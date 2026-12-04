@@ -64,6 +64,7 @@ Add an LCD screen to the LVGL. It can be called multiple times for adding multip
         .monochrome = false,
         .mipi_dsi = false,
         .color_format = LV_COLOR_FORMAT_RGB565,
+        .rounder_cb = my_rounder_cb,
         .rotation = {
             .swap_xy = false,
             .mirror_x = false,
@@ -107,6 +108,9 @@ Add touch input to the LVGL. It can be called more times for adding more touch i
     /* If deinitializing LVGL port, remember to delete all touches: */
     lvgl_port_remove_touch(touch_handle);
 ```
+
+> [!NOTE]
+> If the screen has another resolution than the touch resolution, you can use scaling by add `.scale.x` or `.scale.y` into `lvgl_port_touch_cfg_t` configuration structure.
 
 ### Add buttons input
 
@@ -153,7 +157,7 @@ Add buttons input to the LVGL. It can be called more times for adding more butto
     lvgl_port_remove_navigation_buttons(buttons_handle);
 ```
 > [!NOTE]
-> When you use navigation buttons for control LVGL objects, these objects must be added to LVGL groups. See [LVGL documentation](https://docs.lvgl.io/master/overview/indev.html?highlight=lv_indev_get_act#keypad-and-encoder) for more info.
+> When you use navigation buttons for control LVGL objects, these objects must be added to LVGL groups. See [LVGL documentation](https://lvgl.io/docs/open/main-modules/indev/groups) for more info.
 
 ### Add encoder input
 
@@ -191,7 +195,7 @@ Add encoder input to the LVGL. It can be called more times for adding more encod
     lvgl_port_remove_encoder(encoder_handle);
 ```
 > [!NOTE]
-> When you use encoder for control LVGL objects, these objects must be added to LVGL groups. See [LVGL documentation](https://docs.lvgl.io/master/overview/indev.html?highlight=lv_indev_get_act#keypad-and-encoder) for more info.
+> When you use encoder for control LVGL objects, these objects must be added to LVGL groups. See [LVGL documentation](https://lvgl.io/docs/open/main-modules/indev/groups) for more info.
 
 ### Add USB HID keyboard and mouse input
 
@@ -229,7 +233,41 @@ Keyboard special behavior (when objects are in group):
 - **DEL** or **Backspace**: Remove character in textarea
 
 > [!NOTE]
-> When you use keyboard for control LVGL objects, these objects must be added to LVGL groups. See [LVGL documentation](https://docs.lvgl.io/master/overview/indev.html?highlight=lv_indev_get_act#keypad-and-encoder) for more info.
+> When you use keyboard for control LVGL objects, these objects must be added to LVGL groups. See [LVGL documentation](https://lvgl.io/docs/open/main-modules/indev/groups) for more info.
+
+### Add USB HID keyboard and mouse input (CherryUSB)
+
+Add mouse and keyboard input to the LVGL. This feature is available only when the component [cherry-embedded/cherryusb](https://github.com/cherry-embedded/CherryUSB/) was added into the project.
+
+``` c
+    /* USB initialization */
+    usbh_initialize(0, ESP_USBH_BASE, NULL);
+
+    ...
+
+    /* Add mouse input device */
+    const lvgl_port_hid_mouse_cfg_t mouse_cfg = {
+        .disp = display,    /* Display selection is supported only in LVGL9 */
+        .sensitivity = 1,   /* Sensitivity of the mouse moving */
+    };
+    lvgl_port_add_usb_hid_mouse_input(&mouse_cfg);
+
+    /* Add keyboard input device */
+    const lvgl_port_hid_keyboard_cfg_t kb_cfg = {
+        .disp = display,    /* Display selection is supported only in LVGL9 */
+    };
+    kb_indev = lvgl_port_add_usb_hid_keyboard_input(&kb_cfg);
+```
+
+Keyboard special behavior (when objects are in group):
+- **TAB**: Select next object
+- **SHIFT** + **TAB**: Select previous object
+- **ENTER**: Control object (e.g. click to button)
+- **ARROWS** or **HOME** or **END**: Move in text area
+- **DEL** or **Backspace**: Remove character in textarea
+
+> [!NOTE]
+> When you use keyboard for control LVGL objects, these objects must be added to LVGL groups. See [LVGL documentation](https://lvgl.io/docs/open/main-modules/indev/groups) for more info.
 
 ### LVGL API usage
 
@@ -267,10 +305,26 @@ Display rotation can be changed at runtime.
 ```
 
 > [!NOTE]
-> This feature consume more RAM.
+> Software rotation consumes more RAM. Software rotation uses [PPA](https://docs.espressif.com/projects/esp-idf/en/latest/esp32p4/api-reference/peripherals/ppa.html) if available on the chip (e.g. ESP32P4).
 
 > [!NOTE]
 > During the hardware rotating, the component call [`esp_lcd`](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/lcd.html) API. When using software rotation, you cannot use neither `direct_mode` nor `full_refresh` in the driver. See [LVGL documentation](https://docs.lvgl.io/8.3/porting/display.html?highlight=sw_rotate) for more info.
+
+### Detecting gestures
+
+LVGL (version 9.4 and higher) includes support for software detection of multi-touch gestures.
+This detection can be enabled by setting the `LV_USE_GESTURE_RECOGNITION` config and having `ESP_LCD_TOUCH_MAX_POINTS` > 1.
+Example usage of the gesture callback can be found in LVGL [documentation](https://lvgl.io/docs/open/main-modules/indev/gestures).
+
+The LVGL port task is responsible for passing the touch coordinates to the gesture recognizers and calling the registered callback when a gesture is detected.
+
+To correctly distinguish two finger swipe from rotation, we recommend changing the default value (which is 0) for the rotation threshold.
+From our testing we recommend starting with 0.15 radians.
+
+```c
+    lv_indev_t indev = bsp_display_get_input_dev();
+    lv_indev_set_rotation_rad_threshold(indev, 0.15f);
+```
 
 ### Using PSRAM canvas
 

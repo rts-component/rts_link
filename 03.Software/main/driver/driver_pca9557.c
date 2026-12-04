@@ -7,17 +7,52 @@
 
 #define SET_BITS(_m, _s, _v)            ((_v) ? (_m) | ((_s)) : (_m) & ~((_s)))
 
+#define PCA9557_I2C_TIMEOUT_MS          1000
+
+static i2c_master_dev_handle_t pca9557_dev_handle = NULL;
+
+static esp_err_t pca9557_get_dev(i2c_master_dev_handle_t *dev)
+{
+    esp_err_t ret = driver_iic_init();
+
+    if(ret != ESP_OK) return ret;
+
+    if(pca9557_dev_handle == NULL)
+    {
+        i2c_device_config_t dev_conf = {
+            .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+            .device_address = PCA9557_ADDR,
+            .scl_speed_hz = BSP_I2C_FREQ_HZ,
+        };
+        ret = i2c_master_bus_add_device(driver_iic_get_bus(), &dev_conf, &pca9557_dev_handle);
+        if(ret != ESP_OK) return ret;
+    }
+
+    *dev = pca9557_dev_handle;
+    return ESP_OK;
+}
+
 esp_err_t pca9557_register_read(uint8_t reg_addr, uint8_t *data, size_t len)
 {
-    return i2c_master_write_read_device(BSP_I2C_NUM, PCA9557_ADDR, &reg_addr, 1, data, len, 1000 / portTICK_PERIOD_MS);
+    i2c_master_dev_handle_t dev;
+    esp_err_t ret = pca9557_get_dev(&dev);
+
+    if(ret != ESP_OK) return ret;
+
+    return i2c_master_transmit_receive(dev, &reg_addr, 1, data, len, PCA9557_I2C_TIMEOUT_MS);
 }
 
 // 给PCA9557的寄存器写值
 esp_err_t pca9557_register_write_byte(uint8_t reg_addr, uint8_t data)
 {
+    i2c_master_dev_handle_t dev;
+    esp_err_t ret = pca9557_get_dev(&dev);
+
+    if(ret != ESP_OK) return ret;
+
     uint8_t write_buf[2] = {reg_addr, data};
 
-    return i2c_master_write_to_device(BSP_I2C_NUM, PCA9557_ADDR, write_buf, sizeof(write_buf), 1000 / portTICK_PERIOD_MS);
+    return i2c_master_transmit(dev, write_buf, sizeof(write_buf), PCA9557_I2C_TIMEOUT_MS);
 }
 
 void pca9557_init(void)
