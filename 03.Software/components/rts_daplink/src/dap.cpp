@@ -1,0 +1,667 @@
+#include "dap.h"
+
+#include <cstring>
+
+#include "rts_dap_config.h"
+#include "rts_dap_protocol.h"
+
+namespace rts {
+namespace {
+
+inline uint32_t le32(const uint8_t *p)
+{
+    return static_cast<uint32_t>(p[0]) |
+           (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
+}
+
+inline void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = static_cast<uint8_t>(v);
+    p[1] = static_cast<uint8_t>(v >> 8);
+    p[2] = static_cast<uint8_t>(v >> 16);
+    p[3] = static_cast<uint8_t>(v >> 24);
+}
+
+inline uint8_t string_info(const char *str, uint8_t *out)
+{
+    if (str == nullptr || str[0] == '\0') {
+        return 0;
+    }
+    // CMSIS-DAP includes the terminating null in the reported length.
+    size_t length = std::strlen(str) + 1;
+    if (length > 255) {
+        length = 255;
+    }
+    std::memcpy(out, str, length);
+    return static_cast<uint8_t>(length);
+}
+
+} // namespace
+
+Dap::Dap(Probe &probe, const DapInfo &info)
+    : probe_(probe), info_(info)
+{
+    setup();
+}
+
+void Dap::setup()
+{
+    debug_port_ = DAP_PORT_DISABLED;
+    retry_count_ = 100;
+    match_retry_ = 0;
+    match_mask_ = 0;
+    last_timestamp_ = 0;
+    swd_config_ = SwdConfig{};
+    abort_ = false;
+    probe_.set_swd_config(swd_config_);
+}
+
+uint32_t Dap::info(uint8_t id, uint8_t *out)
+{
+    switch (id) {
+    case DAP_ID_VENDOR:
+        return string_info(info_.vendor, out);
+    case DAP_ID_PRODUCT:
+        return string_info(info_.product, out);
+    case DAP_ID_SER_NUM:
+        return string_info(info_.serial, out);
+    case DAP_ID_CMSIS_DAP_VER:
+        return string_info(info_.version, out);
+    case DAP_ID_PRODUCT_FW_VER:
+        return string_info(info_.version, out);
+    case DAP_ID_CAPABILITIES:
+        // SWD, Atomic Commands (Queue/Execute), Timestamp.
+        out[0] = (1u << 0) | (1u << 4) | (1u << 5);
+        return 1;
+    case DAP_ID_TIMESTAMP_CLOCK: {
+        const uint32_t clock = probe_.timestamp_clock();
+        put32(out, clock);
+        return 4;
+    }
+    case DAP_ID_PACKET_COUNT:
+        out[0] = RTS_DAP_PACKET_COUNT;
+        return 1;
+    case DAP_ID_PACKET_SIZE:
+        out[0] = static_cast<uint8_t>(RTS_DAP_PACKET_SIZE);
+        out[1] = static_cast<uint8_t>(RTS_DAP_PACKET_SIZE >> 8);
+        return 2;
+    default:
+        return 0;
+    }
+}
+
+uint32_t Dap::host_status(const uint8_t *req, uint8_t *resp)
+{
+    switch (req[0]) {
+    case DAP_DEBUGGER_CONNECTED:
+    case DAP_TARGET_RUNNING:
+        resp[0] = DAP_OK;
+        break;
+    default:
+        resp[0] = DAP_ERROR;
+        break;
+    }
+    return 1;
+}
+
+uint32_t Dap::connect(const uint8_t *req, uint8_t *resp)
+{
+    uint8_t port = req[0];
+
+    if (port == DAP_PORT_AUTODETECT) {
+        port = DAP_PORT_SWD;
+    }
+
+    if (port == DAP_PORT_SWD) {
+        debug_port_ = DAP_PORT_SWD;
+        probe_.init();
+    } else {
+        port = DAP_PORT_DISABLED;
+    }
+
+    resp[0] = port;
+    return 1;
+}
+
+uint32_t Dap::disconnect(uint8_t *resp)
+{
+    debug_port_ = DAP_PORT_DISABLED;
+    probe_.deinit();
+    resp[0] = DAP_OK;
+    return 1;
+}
+
+uint32_t Dap::write_abort(const uint8_t *req, uint8_t *resp)
+{
+    uint32_t data = le32(req + 1);
+    probe_.swd_transfer(DP_ABORT, &data);
+    resp[0] = DAP_OK;
+    return 1;
+}
+
+uint32_t Dap::delay(const uint8_t *req, uint8_t *resp)
+{
+    uint32_t ms = static_cast<uint32_t>(req[0]) | (static_cast<uint32_t>(req[1]) << 8);
+    probe_.delay_us(ms * 1000u);
+    resp[0] = DAP_OK;
+    return 1;
+}
+
+uint32_t Dap::reset_target(uint8_t *resp)
+{
+    probe_.reset_target();
+    resp[0] = DAP_OK;
+    resp[1] = 0; // Leave the target running.
+    return 2;
+}
+
+uint32_t Dap::swj_pins(const uint8_t *req, uint8_t *resp)
+{
+    const uint8_t value = req[0];
+    const uint8_t select = req[1];
+    uint32_t wait_us = le32(req + 2);
+
+    probe_.set_pins(value, select);
+
+    if (wait_us != 0) {
+        if (wait_us > 3000000u) {
+            wait_us = 3000000u;
+        }
+        const uint32_t clock = probe_.timestamp_clock();
+        uint32_t wait_ticks = static_cast<uint32_t>(
+            (static_cast<uint64_t>(wait_us) * clock) / 1000000u);
+        if (wait_ticks == 0) {
+            wait_ticks = 1;
+        }
+        const uint32_t start = probe_.timestamp();
+        while (((probe_.read_pins() ^ value) & select) != 0) {
+            if (static_cast<uint32_t>(probe_.timestamp() - start) >= wait_ticks) {
+                break;
+            }
+        }
+    }
+
+    resp[0] = probe_.read_pins();
+    return 1;
+}
+
+uint32_t Dap::swj_clock(const uint8_t *req, uint8_t *resp)
+{
+    const uint32_t hz = le32(req);
+    if (hz == 0) {
+        resp[0] = DAP_ERROR;
+        return 1;
+    }
+    probe_.set_clock(hz);
+    resp[0] = DAP_OK;
+    return 1;
+}
+
+uint32_t Dap::swj_sequence(const uint8_t *req, uint8_t *resp)
+{
+    uint32_t count = req[0];
+    if (count == 0) {
+        count = 256;
+    }
+    probe_.swj_sequence(count, req + 1);
+    resp[0] = DAP_OK;
+    const uint32_t request_length = ((count + 7u) >> 3) + 1u;
+    return (request_length << 16) | 1u;
+}
+
+uint32_t Dap::swd_configure(const uint8_t *req, uint8_t *resp)
+{
+    const uint8_t value = req[0];
+    swd_config_.turnaround_cycles = static_cast<uint8_t>((value & 0x03u) + 1u);
+    swd_config_.always_data_phase = (value & 0x04u) != 0;
+    probe_.set_swd_config(swd_config_);
+    resp[0] = DAP_OK;
+    return 1;
+}
+
+uint32_t Dap::swd_sequence(const uint8_t *req, uint8_t *resp)
+{
+    resp[0] = DAP_OK;
+
+    uint8_t *out = resp + 1;
+    uint32_t request_count = 1;
+    uint32_t response_count = 1;
+    uint32_t sequence_count = *req++;
+
+    while (sequence_count-- != 0) {
+        const uint32_t sequence_info = *req++;
+        uint32_t bits = sequence_info & SWD_SEQUENCE_CLK;
+        if (bits == 0) {
+            bits = 64;
+        }
+        const uint32_t bytes = (bits + 7u) / 8u;
+
+        probe_.swd_sequence(sequence_info, req, out);
+
+        if (sequence_info & SWD_SEQUENCE_DIN) {
+            request_count += 1;
+            out += bytes;
+            response_count += bytes;
+        } else {
+            req += bytes;
+            request_count += bytes + 1;
+        }
+    }
+
+    return (request_count << 16) | response_count;
+}
+
+uint32_t Dap::transfer_configure(const uint8_t *req, uint8_t *resp)
+{
+    swd_config_.idle_cycles = req[0];
+    retry_count_ = static_cast<uint16_t>(req[1]) | (static_cast<uint16_t>(req[2]) << 8);
+    match_retry_ = static_cast<uint16_t>(req[3]) | (static_cast<uint16_t>(req[4]) << 8);
+    probe_.set_swd_config(swd_config_);
+    resp[0] = DAP_OK;
+    return 1;
+}
+
+uint8_t Dap::swd_transfer(uint32_t request, uint32_t *data)
+{
+    const uint8_t ack = probe_.swd_transfer(request, data);
+    if ((ack == DAP_TRANSFER_OK) && (request & DAP_TRANSFER_TIMESTAMP)) {
+        last_timestamp_ = probe_.timestamp();
+    }
+    return ack;
+}
+
+uint8_t Dap::swd_transfer_retry(uint32_t request, uint32_t *data)
+{
+    uint32_t retry = retry_count_;
+    uint8_t ack;
+    do {
+        ack = swd_transfer(request, data);
+    } while ((ack == DAP_TRANSFER_WAIT) && retry-- && !abort_);
+    return ack;
+}
+
+uint32_t Dap::transfer_swd(const uint8_t *req, uint8_t *resp)
+{
+    const uint8_t *request_head = req;
+    uint8_t *response_head = resp;
+
+    uint32_t response_count = 0;
+    uint8_t response_value = 0;
+    resp += 2;
+
+    abort_ = false;
+
+    req++; // DAP index (only one device is supported)
+    uint32_t request_count = *req++;
+
+    uint32_t post_read = 0;
+    uint32_t check_write = 0;
+    uint32_t data = 0;
+
+    for (; request_count != 0; request_count--) {
+        const uint32_t request_value = *req++;
+
+        if ((request_value & DAP_TRANSFER_RnW) != 0) {
+            if (post_read) {
+                if ((request_value & (DAP_TRANSFER_APnDP | DAP_TRANSFER_MATCH_VALUE)) ==
+                    DAP_TRANSFER_APnDP) {
+                    // Previous AP data, then post the next AP read.
+                    response_value = swd_transfer_retry(request_value, &data);
+                } else {
+                    response_value = swd_transfer_retry(DP_RDBUFF | DAP_TRANSFER_RnW, &data);
+                    post_read = 0;
+                }
+                if (response_value != DAP_TRANSFER_OK) {
+                    break;
+                }
+                put32(resp, data);
+                resp += 4;
+                if (post_read && (request_value & DAP_TRANSFER_TIMESTAMP)) {
+                    put32(resp, last_timestamp_);
+                    resp += 4;
+                }
+            }
+
+            if ((request_value & DAP_TRANSFER_MATCH_VALUE) != 0) {
+                const uint32_t match_value = le32(req);
+                req += 4;
+                uint32_t match_retry = match_retry_;
+
+                if ((request_value & DAP_TRANSFER_APnDP) != 0) {
+                    response_value = swd_transfer_retry(request_value, nullptr);
+                    if (response_value != DAP_TRANSFER_OK) {
+                        break;
+                    }
+                }
+                do {
+                    response_value = swd_transfer_retry(request_value, &data);
+                    if (response_value != DAP_TRANSFER_OK) {
+                        break;
+                    }
+                } while (((data & match_mask_) != match_value) && match_retry-- && !abort_);
+
+                if ((data & match_mask_) != match_value) {
+                    response_value |= DAP_TRANSFER_MISMATCH;
+                }
+                if (response_value != DAP_TRANSFER_OK) {
+                    break;
+                }
+            } else if ((request_value & DAP_TRANSFER_APnDP) != 0) {
+                // AP read is posted, the value arrives with the next transfer.
+                if (post_read == 0) {
+                    response_value = swd_transfer_retry(request_value, nullptr);
+                    if (response_value != DAP_TRANSFER_OK) {
+                        break;
+                    }
+                    if ((request_value & DAP_TRANSFER_TIMESTAMP) != 0) {
+                        put32(resp, last_timestamp_);
+                        resp += 4;
+                    }
+                    post_read = 1;
+                }
+            } else {
+                response_value = swd_transfer_retry(request_value, &data);
+                if (response_value != DAP_TRANSFER_OK) {
+                    break;
+                }
+                if ((request_value & DAP_TRANSFER_TIMESTAMP) != 0) {
+                    put32(resp, last_timestamp_);
+                    resp += 4;
+                }
+                put32(resp, data);
+                resp += 4;
+            }
+            check_write = 0;
+        } else {
+            if (post_read) {
+                response_value = swd_transfer_retry(DP_RDBUFF | DAP_TRANSFER_RnW, &data);
+                if (response_value != DAP_TRANSFER_OK) {
+                    break;
+                }
+                put32(resp, data);
+                resp += 4;
+                post_read = 0;
+            }
+
+            data = le32(req);
+            req += 4;
+
+            if ((request_value & DAP_TRANSFER_MATCH_MASK) != 0) {
+                match_mask_ = data;
+                response_value = DAP_TRANSFER_OK;
+            } else {
+                response_value = swd_transfer_retry(request_value, &data);
+                if (response_value != DAP_TRANSFER_OK) {
+                    break;
+                }
+                if ((request_value & DAP_TRANSFER_TIMESTAMP) != 0) {
+                    put32(resp, last_timestamp_);
+                    resp += 4;
+                }
+                check_write = 1;
+            }
+        }
+
+        response_count++;
+        if (abort_) {
+            break;
+        }
+    }
+
+    for (; request_count != 0; request_count--) {
+        // Skip the transfers that were cancelled by an abort.
+        const uint32_t request_value = *req++;
+        if ((request_value & DAP_TRANSFER_RnW) != 0) {
+            if ((request_value & DAP_TRANSFER_MATCH_VALUE) != 0) {
+                req += 4;
+            }
+        } else {
+            req += 4;
+        }
+    }
+
+    if (response_value == DAP_TRANSFER_OK) {
+        if (post_read) {
+            response_value = swd_transfer_retry(DP_RDBUFF | DAP_TRANSFER_RnW, &data);
+            if (response_value != DAP_TRANSFER_OK) {
+                goto done;
+            }
+            put32(resp, data);
+            resp += 4;
+        } else if (check_write) {
+            // Make sure the last write completed before reporting success.
+            response_value = swd_transfer_retry(DP_RDBUFF | DAP_TRANSFER_RnW, nullptr);
+        }
+    }
+
+done:
+    response_head[0] = static_cast<uint8_t>(response_count);
+    response_head[1] = response_value;
+
+    return (static_cast<uint32_t>(req - request_head) << 16) |
+           static_cast<uint32_t>(resp - response_head);
+}
+
+uint32_t Dap::transfer_block_swd(const uint8_t *req, uint8_t *resp)
+{
+    uint8_t *response_head = resp;
+    uint32_t response_count = 0;
+    uint8_t response_value = 0;
+    resp += 3;
+
+    abort_ = false;
+
+    req++; // DAP index
+    uint32_t request_count = static_cast<uint32_t>(req[0]) |
+                             (static_cast<uint32_t>(req[1]) << 8);
+    req += 2;
+
+    if (request_count == 0) {
+        goto done;
+    }
+
+    {
+        const uint32_t request_value = *req++;
+
+        if ((request_value & DAP_TRANSFER_RnW) != 0) {
+            if ((request_value & DAP_TRANSFER_APnDP) != 0) {
+                // Post the first AP read.
+                response_value = swd_transfer_retry(request_value, nullptr);
+                if (response_value != DAP_TRANSFER_OK) {
+                    goto done;
+                }
+            }
+
+            while (request_count-- != 0) {
+                uint32_t value = request_value;
+                if ((request_count == 0) && ((request_value & DAP_TRANSFER_APnDP) != 0)) {
+                    value = DP_RDBUFF | DAP_TRANSFER_RnW;
+                }
+                uint32_t data = 0;
+                response_value = swd_transfer_retry(value, &data);
+                if (response_value != DAP_TRANSFER_OK) {
+                    goto done;
+                }
+                put32(resp, data);
+                resp += 4;
+                response_count++;
+            }
+        } else {
+            while (request_count-- != 0) {
+                uint32_t data = le32(req);
+                req += 4;
+                response_value = swd_transfer_retry(request_value, &data);
+                if (response_value != DAP_TRANSFER_OK) {
+                    goto done;
+                }
+                response_count++;
+            }
+            response_value = swd_transfer_retry(DP_RDBUFF | DAP_TRANSFER_RnW, nullptr);
+        }
+    }
+
+done:
+    response_head[0] = static_cast<uint8_t>(response_count);
+    response_head[1] = static_cast<uint8_t>(response_count >> 8);
+    response_head[2] = response_value;
+
+    return static_cast<uint32_t>(resp - response_head);
+}
+
+uint32_t Dap::dummy_transfer(const uint8_t *req, uint8_t *resp)
+{
+    const uint8_t *request_head = req;
+
+    req++; // DAP index
+    uint32_t request_count = *req++;
+
+    for (; request_count != 0; request_count--) {
+        const uint32_t request_value = *req++;
+        if ((request_value & DAP_TRANSFER_RnW) != 0) {
+            if ((request_value & DAP_TRANSFER_MATCH_VALUE) != 0) {
+                req += 4;
+            }
+        } else {
+            req += 4;
+        }
+    }
+
+    resp[0] = 0; // response count
+    resp[1] = 0; // response value
+
+    return (static_cast<uint32_t>(req - request_head) << 16) | 2u;
+}
+
+uint32_t Dap::transfer(const uint8_t *req, uint8_t *resp)
+{
+    if (debug_port_ == DAP_PORT_SWD) {
+        return transfer_swd(req, resp);
+    }
+    return dummy_transfer(req, resp);
+}
+
+uint32_t Dap::transfer_block(const uint8_t *req, uint8_t *resp)
+{
+    uint32_t num;
+
+    if (debug_port_ == DAP_PORT_SWD) {
+        num = transfer_block_swd(req, resp);
+    } else {
+        resp[0] = 0;
+        resp[1] = 0;
+        resp[2] = 0;
+        num = 3;
+    }
+
+    if ((req[3] & DAP_TRANSFER_RnW) != 0) {
+        num |= 4u << 16;
+    } else {
+        const uint32_t count = static_cast<uint32_t>(req[1]) |
+                               (static_cast<uint32_t>(req[2]) << 8);
+        num |= (4u + count * 4u) << 16;
+    }
+
+    return num;
+}
+
+uint32_t Dap::process_command(const uint8_t *request, uint8_t *response)
+{
+    const uint8_t command = request[0];
+
+    response[0] = command;
+    const uint8_t *req = request + 1;
+    uint8_t *resp = response + 1;
+    uint32_t num;
+
+    switch (command) {
+    case ID_DAP_Info:
+        num = info(req[0], resp + 1);
+        resp[0] = static_cast<uint8_t>(num);
+        return (2u << 16) | (2u + num);
+
+    case ID_DAP_HostStatus:
+        num = host_status(req, resp);
+        break;
+    case ID_DAP_Connect:
+        num = connect(req, resp);
+        break;
+    case ID_DAP_Disconnect:
+        num = disconnect(resp);
+        break;
+    case ID_DAP_Delay:
+        num = delay(req, resp);
+        break;
+    case ID_DAP_ResetTarget:
+        num = reset_target(resp);
+        break;
+    case ID_DAP_SWJ_Pins:
+        num = swj_pins(req, resp);
+        break;
+    case ID_DAP_SWJ_Clock:
+        num = swj_clock(req, resp);
+        break;
+    case ID_DAP_SWJ_Sequence:
+        num = swj_sequence(req, resp);
+        break;
+    case ID_DAP_SWD_Configure:
+        num = swd_configure(req, resp);
+        break;
+    case ID_DAP_SWD_Sequence:
+        num = swd_sequence(req, resp);
+        break;
+    case ID_DAP_TransferConfigure:
+        num = transfer_configure(req, resp);
+        break;
+    case ID_DAP_Transfer:
+        num = transfer(req, resp);
+        break;
+    case ID_DAP_TransferBlock:
+        num = transfer_block(req, resp);
+        break;
+    case ID_DAP_WriteABORT:
+        num = write_abort(req, resp);
+        break;
+
+    case ID_DAP_JTAG_Sequence:
+    case ID_DAP_JTAG_Configure:
+    case ID_DAP_JTAG_IDCODE:
+        // JTAG is not wired up on this probe.
+        resp[0] = DAP_ERROR;
+        num = 1;
+        break;
+
+    default:
+        response[0] = ID_DAP_Invalid;
+        return (1u << 16) | 1u;
+    }
+
+    return (1u << 16) + 1u + num;
+}
+
+uint32_t Dap::execute_command(const uint8_t *request, uint8_t *response)
+{
+    if (request[0] != ID_DAP_ExecuteCommands) {
+        return process_command(request, response);
+    }
+
+    const uint32_t count = request[1];
+    response[0] = ID_DAP_ExecuteCommands;
+    response[1] = static_cast<uint8_t>(count);
+
+    uint32_t total = (2u << 16) | 2u;
+    const uint8_t *req = request + 2;
+    uint8_t *resp = response + 2;
+
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t num = process_command(req, resp);
+        total += num;
+        req += static_cast<uint16_t>(num >> 16);
+        resp += static_cast<uint16_t>(num);
+    }
+
+    return total;
+}
+
+} // namespace rts

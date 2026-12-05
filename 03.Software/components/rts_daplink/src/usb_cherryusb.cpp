@@ -1,0 +1,358 @@
+#include "usb_cherryusb.h"
+
+#include "dap.h"
+#include "rts_dap_config.h"
+#include "rts_dap_protocol.h"
+
+extern "C" {
+#include "usbd_core.h"
+}
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+
+namespace rts {
+namespace {
+
+// ---------------------------------------------------------------------------
+// Endpoints and descriptors
+// ---------------------------------------------------------------------------
+
+constexpr uint8_t kDapInEp = 0x81;
+constexpr uint8_t kDapOutEp = 0x01;
+
+constexpr uint8_t kWinUsbVendorCode = 0x20;
+// Function subset header (8) + compatible ID (20) + registry property (132).
+constexpr uint16_t kWinUsbFunctionSubsetLen =
+    WINUSB_FUNCTION_SUBSET_HEADER_SIZE + USB_MSOSV2_COMP_ID_FUNCTION_WINUSB_SINGLE_DESCRIPTOR_LEN;
+constexpr uint16_t kWinUsbDescriptorSetLen =
+    WINUSB_DESCRIPTOR_SET_HEADER_SIZE + kWinUsbFunctionSubsetLen;
+
+constexpr uint16_t kConfigSize = 9 + 8 + 9 + 7 + 7 + 9;
+constexpr uint8_t kConfigValue = 1;
+constexpr uint8_t kDapInterfaceStringIndex = 4;
+
+// Microsoft OS 2.0 descriptor set. The device is a composite (bDeviceClass 0xEF)
+// device like DAPLink, so the compatible ID lives in a function subset that
+// covers the CMSIS-DAP function (interfaces 0 and 1). The GUID property must be
+// REG_MULTI_SZ, else WinUSB registers no device interface and libusb/pyOCD
+// cannot open the probe.
+__ALIGN_BEGIN const uint8_t kWinUsbDescriptorSet[] = {
+    USB_MSOSV2_COMP_ID_SET_HEADER_DESCRIPTOR_INIT(kWinUsbDescriptorSetLen),
+    USB_MSOSV2_COMP_ID_FUNCTION_WINUSB_MULTI_DESCRIPTOR_INIT(0),
+};
+
+static_assert(sizeof(kWinUsbDescriptorSet) == kWinUsbDescriptorSetLen,
+              "MS OS 2.0 descriptor set length does not match the header");
+
+__ALIGN_BEGIN const uint8_t kBosDescriptor[] = {
+    USB_BOS_HEADER_DESCRIPTOR_INIT(
+        5 + USB_BOS_CAP_PLATFORM_WINUSB_DESCRIPTOR_LEN, 1),
+    USB_BOS_CAP_PLATFORM_WINUSB_DESCRIPTOR_INIT(
+        kWinUsbVendorCode, sizeof(kWinUsbDescriptorSet)),
+};
+
+static const uint8_t kDeviceDescriptor[] = {
+    USB_DEVICE_DESCRIPTOR_INIT(USB_2_1, 0xEF, 0x02, 0x01,
+                               RTS_DAP_VID, RTS_DAP_PID, 0x0100, 0x01),
+};
+
+static const uint8_t kConfigDescriptor[] = {
+    USB_CONFIG_DESCRIPTOR_INIT(kConfigSize, 2, kConfigValue, USB_CONFIG_BUS_POWERED, 100),
+    // Interface 1 carries no endpoints. It only completes the interface
+    // association so the device is enumerated as composite and Windows binds
+    // WinUSB to the whole CMSIS-DAP function.
+    USB_IAD_DESCRIPTOR_INIT(0, 2, 0xFF, 0x00, 0x00),
+    USB_INTERFACE_DESCRIPTOR_INIT(0, 0x00, 0x02, 0xFF, 0x00, 0x00, kDapInterfaceStringIndex),
+    USB_ENDPOINT_DESCRIPTOR_INIT(kDapOutEp, USB_ENDPOINT_TYPE_BULK, RTS_DAP_PACKET_SIZE, 0x00),
+    USB_ENDPOINT_DESCRIPTOR_INIT(kDapInEp, USB_ENDPOINT_TYPE_BULK, RTS_DAP_PACKET_SIZE, 0x00),
+    USB_INTERFACE_DESCRIPTOR_INIT(1, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00),
+};
+
+static const uint8_t kOtherSpeedConfigDescriptor[] = {
+    USB_OTHER_SPEED_CONFIG_DESCRIPTOR_INIT(kConfigSize, 2, kConfigValue,
+                                           USB_CONFIG_BUS_POWERED, 100),
+    USB_IAD_DESCRIPTOR_INIT(0, 2, 0xFF, 0x00, 0x00),
+    USB_INTERFACE_DESCRIPTOR_INIT(0, 0x00, 0x02, 0xFF, 0x00, 0x00, kDapInterfaceStringIndex),
+    USB_ENDPOINT_DESCRIPTOR_INIT(kDapOutEp, USB_ENDPOINT_TYPE_BULK, RTS_DAP_PACKET_SIZE, 0x00),
+    USB_ENDPOINT_DESCRIPTOR_INIT(kDapInEp, USB_ENDPOINT_TYPE_BULK, RTS_DAP_PACKET_SIZE, 0x00),
+    USB_INTERFACE_DESCRIPTOR_INIT(1, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00),
+};
+
+static const uint8_t kDeviceQualifierDescriptor[] = {
+    USB_DEVICE_QUALIFIER_DESCRIPTOR_INIT(USB_2_1, 0x00, 0x00, 0x00, 0x01),
+};
+
+char kLangIdDescriptor[] = {0x09, 0x04};
+
+const char *g_manufacturer = "RTS";
+const char *g_product = RTS_DAP_PRODUCT_NAME;
+const char *g_serial = "000000000000";
+
+const uint8_t *device_descriptor_callback(uint8_t speed)
+{
+    (void)speed;
+    return kDeviceDescriptor;
+}
+
+const uint8_t *config_descriptor_callback(uint8_t speed)
+{
+    (void)speed;
+    return kConfigDescriptor;
+}
+
+const uint8_t *device_quality_descriptor_callback(uint8_t speed)
+{
+    (void)speed;
+    return kDeviceQualifierDescriptor;
+}
+
+const uint8_t *other_speed_config_descriptor_callback(uint8_t speed)
+{
+    (void)speed;
+    return kOtherSpeedConfigDescriptor;
+}
+
+const char *string_descriptor_callback(uint8_t speed, uint8_t index)
+{
+    (void)speed;
+    switch (index) {
+    case 0:
+        return kLangIdDescriptor;
+    case USB_STRING_MFC_INDEX:
+        return g_manufacturer;
+    case USB_STRING_PRODUCT_INDEX:
+        return g_product;
+    case USB_STRING_SERIAL_INDEX:
+        return g_serial;
+    case kDapInterfaceStringIndex:
+        return "CMSIS-DAP";
+    default:
+        return nullptr;
+    }
+}
+
+static struct usb_msosv2_descriptor s_msosv2 = {
+    kWinUsbDescriptorSet,
+    kWinUsbDescriptorSetLen,
+    kWinUsbVendorCode,
+};
+
+static struct usb_bos_descriptor s_bos = {
+    kBosDescriptor,
+    sizeof(kBosDescriptor),
+};
+
+static const struct usb_descriptor s_usb_descriptor = {
+    device_descriptor_callback,
+    config_descriptor_callback,
+    device_quality_descriptor_callback,
+    other_speed_config_descriptor_callback,
+    string_descriptor_callback,
+    nullptr, // msosv1
+    &s_msosv2,
+    nullptr, // webusb
+    &s_bos,
+};
+
+// ---------------------------------------------------------------------------
+// Request/response queues between USB interrupts and the DAP task
+// ---------------------------------------------------------------------------
+
+USB_NOCACHE_RAM_SECTION USB_MEM_ALIGNX uint8_t g_request[RTS_DAP_PACKET_COUNT][RTS_DAP_PACKET_SIZE];
+USB_NOCACHE_RAM_SECTION USB_MEM_ALIGNX uint8_t g_response[RTS_DAP_PACKET_COUNT][RTS_DAP_PACKET_SIZE];
+
+volatile uint16_t g_request_index_in = 0;
+volatile uint16_t g_request_index_out = 0;
+volatile uint16_t g_request_count_in = 0;
+volatile uint16_t g_request_count_out = 0;
+volatile bool g_request_idle = true;
+
+volatile uint16_t g_response_index_in = 0;
+volatile uint16_t g_response_index_out = 0;
+volatile uint16_t g_response_count_in = 0;
+volatile uint16_t g_response_count_out = 0;
+volatile bool g_response_idle = true;
+
+uint16_t g_response_size[RTS_DAP_PACKET_COUNT];
+
+Dap *g_dap = nullptr;
+SemaphoreHandle_t g_request_sem = nullptr;
+
+struct usbd_interface g_dap_interface;
+struct usbd_endpoint g_dap_out_ep;
+struct usbd_endpoint g_dap_in_ep;
+
+inline uint16_t next_index(uint16_t index)
+{
+    index++;
+    return (index == RTS_DAP_PACKET_COUNT) ? 0 : index;
+}
+
+void queue_reset()
+{
+    g_request_index_in = 0;
+    g_request_index_out = 0;
+    g_request_count_in = 0;
+    g_request_count_out = 0;
+    g_request_idle = true;
+
+    g_response_index_in = 0;
+    g_response_index_out = 0;
+    g_response_count_in = 0;
+    g_response_count_out = 0;
+    g_response_idle = true;
+}
+
+void dap_out_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
+{
+    (void)busid;
+    (void)ep;
+    (void)nbytes;
+
+    if (g_request[g_request_index_in][0] == ID_DAP_TransferAbort) {
+        // Handled out of band, never queued.
+        if (g_dap != nullptr) {
+            g_dap->request_abort();
+        }
+    } else {
+        g_request_index_in = next_index(g_request_index_in);
+        g_request_count_in = static_cast<uint16_t>(g_request_count_in + 1);
+    }
+
+    if ((uint16_t)(g_request_count_in - g_request_count_out) != RTS_DAP_PACKET_COUNT) {
+        usbd_ep_start_read(0, kDapOutEp, g_request[g_request_index_in], RTS_DAP_PACKET_SIZE);
+    } else {
+        g_request_idle = true;
+    }
+
+    BaseType_t woken = pdFALSE;
+    xSemaphoreGiveFromISR(g_request_sem, &woken);
+    portYIELD_FROM_ISR(woken);
+}
+
+void dap_in_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
+{
+    (void)busid;
+    (void)ep;
+    (void)nbytes;
+
+    if (g_response_count_in != g_response_count_out) {
+        usbd_ep_start_write(0, kDapInEp, g_response[g_response_index_out],
+                            g_response_size[g_response_index_out]);
+        g_response_index_out = next_index(g_response_index_out);
+        g_response_count_out = static_cast<uint16_t>(g_response_count_out + 1);
+    } else {
+        g_response_idle = true;
+    }
+}
+
+void usb_event_callback(uint8_t busid, uint8_t event)
+{
+    (void)busid;
+
+    switch (event) {
+    case USBD_EVENT_RESET:
+        queue_reset();
+        break;
+    case USBD_EVENT_CONFIGURED:
+        queue_reset();
+        g_request_idle = false;
+        usbd_ep_start_read(0, kDapOutEp, g_request[0], RTS_DAP_PACKET_SIZE);
+        break;
+    default:
+        break;
+    }
+}
+
+} // namespace
+
+UsbCherryUsb::UsbCherryUsb(Dap &dap, const char *manufacturer, const char *product,
+                           const char *serial)
+    : dap_(dap), manufacturer_(manufacturer), product_(product), serial_(serial)
+{
+}
+
+bool UsbCherryUsb::init()
+{
+    g_dap = &dap_;
+    g_manufacturer = manufacturer_ != nullptr ? manufacturer_ : "RTS";
+    g_product = product_ != nullptr ? product_ : RTS_DAP_PRODUCT_NAME;
+    g_serial = serial_ != nullptr ? serial_ : "";
+
+    if (g_request_sem == nullptr) {
+        g_request_sem = xSemaphoreCreateBinary();
+        if (g_request_sem == nullptr) {
+            return false;
+        }
+    }
+
+    g_dap_interface = usbd_interface{};
+
+    g_dap_out_ep.ep_addr = kDapOutEp;
+    g_dap_out_ep.ep_cb = dap_out_callback;
+    g_dap_in_ep.ep_addr = kDapInEp;
+    g_dap_in_ep.ep_cb = dap_in_callback;
+
+    usbd_desc_register(0, &s_usb_descriptor);
+    usbd_add_interface(0, &g_dap_interface);
+    usbd_add_endpoint(0, &g_dap_out_ep);
+    usbd_add_endpoint(0, &g_dap_in_ep);
+
+    return usbd_initialize(0, ESP_USBD_BASE, usb_event_callback) == 0;
+}
+
+void UsbCherryUsb::poll()
+{
+    if (g_request_sem == nullptr) {
+        return;
+    }
+
+    if (xSemaphoreTake(g_request_sem, pdMS_TO_TICKS(20)) != pdTRUE) {
+        return;
+    }
+
+    while (g_request_count_in != g_request_count_out) {
+        // Coalesce queued commands into one ExecuteCommands packet.
+        uint16_t scan = g_request_index_out;
+        while (g_request[scan][0] == ID_DAP_QueueCommands) {
+            g_request[scan][0] = ID_DAP_ExecuteCommands;
+            scan = next_index(scan);
+            if (scan == g_request_index_in) {
+                break;
+            }
+        }
+
+        const uint16_t request_index = g_request_index_out;
+        const uint16_t response_index = g_response_index_in;
+
+        g_response_size[response_index] =
+            static_cast<uint16_t>(dap_.execute_command(g_request[request_index],
+                                                       g_response[response_index]));
+
+        g_request_index_out = next_index(g_request_index_out);
+        g_request_count_out = static_cast<uint16_t>(g_request_count_out + 1);
+
+        if (g_request_idle) {
+            if ((uint16_t)(g_request_count_in - g_request_count_out) != RTS_DAP_PACKET_COUNT) {
+                g_request_idle = false;
+                usbd_ep_start_read(0, kDapOutEp, g_request[g_request_index_in],
+                                   RTS_DAP_PACKET_SIZE);
+            }
+        }
+
+        g_response_index_in = next_index(g_response_index_in);
+        g_response_count_in = static_cast<uint16_t>(g_response_count_in + 1);
+
+        if (g_response_idle && (g_response_count_in != g_response_count_out)) {
+            g_response_idle = false;
+            usbd_ep_start_write(0, kDapInEp, g_response[g_response_index_out],
+                                g_response_size[g_response_index_out]);
+            g_response_index_out = next_index(g_response_index_out);
+            g_response_count_out = static_cast<uint16_t>(g_response_count_out + 1);
+        }
+    }
+}
+
+} // namespace rts

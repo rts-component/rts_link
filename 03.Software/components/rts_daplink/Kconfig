@@ -1,0 +1,36 @@
+menu "RTS DAPLink"
+
+    config RTS_DAPLINK_SWCLK_GPIO
+        int "SWCLK GPIO number"
+        range 0 48
+        default 10
+        help
+            GPIO connected to the target SWCLK line.
+
+    config RTS_DAPLINK_SWDIO_GPIO
+        int "SWDIO GPIO number"
+        range 0 48
+        default 11
+        help
+            GPIO connected to the target SWDIO line (bidirectional).
+
+    config RTS_DAPLINK_NRST_GPIO
+        int "nRESET GPIO number (-1 when not connected)"
+        range -1 48
+        default 2
+        help
+            GPIO connected to the target nRESET line. Set to -1 when the
+            hardware does not route nRESET to the debugger.
+
+    config RTS_DAPLINK_DEFAULT_CLOCK_HZ
+        int "Default SWD clock (Hz)"
+        default 5000000
+        help
+            SWD clock frequency used after power-up, before the host
+            configures the clock with DAP_SWJ_Clock.
+
+    config RTS_DAPLINK_PRODUCT_NAME
+        string "USB product string"
+        default "RTS DAPLink CMSIS-DAP"
+
+endmenu

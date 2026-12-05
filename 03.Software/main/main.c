@@ -17,7 +17,7 @@ static const char *TAG = "main";
 
 void cherryUSB_msc_init(void);
 
-void app_main(void)
+void xxxapp_main(void)
 {
     // Initialize NVS
     esp_err_t err = nvs_flash_init();
