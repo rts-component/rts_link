@@ -9,6 +9,7 @@
 
 #include "dap.h"
 #include "probe_esp32.h"
+#include "probe_esp32_dedic.h"
 #include "dap_config.h"
 #include "usb_cherryusb.h"
 
@@ -18,7 +19,16 @@ const char *kTag = "rts_link";
 
 char g_serial[13] = "000000000000";
 
+// Two independent implementations; the Kconfig choice only picks which one is
+// instantiated. Both are compiled, so a bug in one never hides in the other.
+#if CONFIG_RTS_LINK_SWD_IMPL_DEDIC
+rtslink::Esp32ProbeDedic g_probe;
+constexpr const char *kSwdImpl = "dedicated-gpio";
+#else
 rtslink::Esp32Probe g_probe;
+constexpr const char *kSwdImpl = "gpio-bitbang";
+#endif
+
 rtslink::Dap g_dap(g_probe, rtslink::DapInfo{"rts-link", DAP_PRODUCT_NAME, g_serial, DAP_VERSION});
 rtslink::UsbCherryUsb g_usb(g_dap, "rts-link", DAP_PRODUCT_NAME, g_serial);
 
@@ -36,8 +46,8 @@ extern "C" void app_main(void)
         ESP_LOGE(kTag, "probe init failed");
     }
 
-    ESP_LOGI(kTag, "CMSIS-DAP ready (SWCLK=%d, SWDIO=%d, nRESET=%d, serial=%s)",
-             DAP_SWCLK_PIN, DAP_SWDIO_PIN, DAP_NRST_PIN, g_serial);
+    ESP_LOGI(kTag, "CMSIS-DAP ready (%s, SWCLK=%d, SWDIO=%d, nRESET=%d, serial=%s)",
+             kSwdImpl, DAP_SWCLK_PIN, DAP_SWDIO_PIN, DAP_NRST_PIN, g_serial);
 
     if (!g_usb.init()) {
         ESP_LOGE(kTag, "usb init failed");

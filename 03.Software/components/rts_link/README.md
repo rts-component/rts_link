@@ -42,9 +42,32 @@ components/rts_link/
 │   ├── probe.h           硬件抽象接口
 │   └── usb_transport.h   USB 传输抽象接口
 └── port/esp32/           移植层（换平台只改这里）
-    ├── probe_esp32.*     GPIO 位翻转 SWD
-    └── usb_cherryusb.*   CherryUSB 实现 CMSIS-DAP v2
+    ├── probe_esp32.*       位翻转 + `GPIO.out_w1ts` 写引脚（默认）
+    ├── probe_esp32_dedic.* 位翻转 + dedicated GPIO 单指令写引脚（独立文件）
+    └── usb_cherryusb.*     CherryUSB 实现 CMSIS-DAP v2
 ```
+
+## 两种位翻转实现（互不影响的独立文件）
+
+写引脚的方式用 `menuconfig → RTS-Link → SWD waveform generator` 选择，`sdkconfig` 里对应 `CONFIG_RTS_LINK_SWD_IMPL_BITBANG` / `CONFIG_RTS_LINK_SWD_IMPL_DEDIC`。两套实现各自是完整的 `.h/.cpp`（协议代码刻意重复），改一套不会碰到另一套；只有 `main.cpp` 按配置决定实例化哪一个（日志里会打印 `gpio-bitbang` 或 `dedicated-gpio`）。
+
+| 实现 | 文件 | 写引脚方式 | 实测 SWCLK | 状态 |
+| --- | --- | --- | --- | --- |
+| `BITBANG`（默认） | `probe_esp32.*` | `GPIO.out_w1ts / out_w1tc`（APB 总线 + `memw`） | ~9-10 MHz | pyOCD 1/4/8/24 MHz、整片擦除 + 编程、Keil 下载全部通过 |
+| `DEDIC` | `probe_esp32_dedic.*` | dedicated GPIO：`ee.wr_mask_gpio_out`（CPU 单指令） | ~9-10 MHz（**没有更快**） | 同样通过上述全部验证 |
+
+### dedicated GPIO 的实测结论
+
+反汇编确认 `DEDIC` 版本已经没有 `memw`、也没有每次写的基址重载（每 bit 3 条 `ee.wr_mask_gpio_out` + 位运算，约 16 条指令），但 **SWCLK 上限没有变化**：每 bit 仍是约 26 个周期。也就是说 ESP32-S3 上这块的瓶颈是"每 bit 的固定指令数 + I/O 写指令延迟"，换 GPIO 写通道并不能突破 ~10 MHz。
+
+要明显更快只能在更快的核 / 更便宜的单周期 GPIO 上做（RP2040 的 SIO 寄存器、STM32 的 BSRR），或者用 PARLIO 这类硬件并行总线（ESP32-S31 有，S3 没有）。
+
+### 实现要点（dedicated GPIO）
+
+- 通道：`dedic_gpio_new_bundle()` 绑定 `{SWCLK, SWDIO}`，S3 每核 8 出 / 8 入通道；拿到 `*_offset` 后换成通道位（`1 << offset`），协议代码只把这串 mask 交回给 `wire_hi/wire_lo`。
+- 写指令：`ee.wr_mask_gpio_out value, mask`（**操作数顺序是 value 在前**，写反了只会置位不会清零）。
+- 读：`ee.get_gpio_in` 一次拿到 8 个输入通道，输入通道偏移可能和输出不同，所以 `swdio_in_mask_` 单独保存。
+- **释放 SWDIO 必须用 `gpio_output_disable()`**：矩阵路由时引脚 OE 由外设提供，直接清 `GPIO_ENABLE` 位不会变成高阻；驱动 API 会顺带把 `oen_sel` 归零。重新驱动时只置 `GPIO_ENABLE` 位，**不能**调 `gpio_output_enable()`（它会把引脚路由回普通 GPIO，dedicated 通道就断了）。
 
 ## 其他模块
 
@@ -119,8 +142,9 @@ clk = (N2 - N1) / (t2 - t1)
 | 用内联汇编去掉 `memw`（每 bit 少 4 条指令、3 次基址重载） | **4.35 MHz（更慢）** | 写缓冲积压，CPU 停顿比 `memw` 还久 |
 | 用一次 `GPIO.out` 写同时更新 SWCLK+SWDIO（每 bit 3 次写降到 2 次） | 9.0 MHz（无收益） | 瓶颈不是指令数 |
 | 用模板把"直跑"分支编译成零延时骨架 | 9.0 MHz（无收益） | 同上 |
+| 改用 dedicated GPIO 单指令写引脚（见上文） | 9-10 MHz（无收益） | I/O 写指令延迟 ≈ APB 写延迟 |
 
-反汇编上直跑路径已经只剩 ~16 条指令/bit，但实测仍要 26 周期（108 ns）——**一次 GPIO 写约 6~8 周期**，每 bit 至少 3 次写（数据 + 两个时钟沿），所以约 10 MHz 就是 ESP32-S3 GPIO 位翻转的物理上限。要继续提速只能换波形发生方式：
+反汇编上直跑路径已经只剩 ~16 条指令/bit，但实测仍要 26 周期（108 ns）——瓶颈是每 bit 的固定指令数加 I/O 写延迟，所以约 10 MHz 就是 ESP32-S3 GPIO 位翻转的实际上限。也试过 SPI 3-wire 半双工（S3 的 3-wire 数据线方向切换不受 `GPIO_ENABLE` 控制，未能跑通）；RMT 也不合适（一个通道只能驱动一个引脚，S3 又没有多通道同步启动）。要明显更快有两个方向：
 
-1. 硬件外设产生 SWD 波形：ESP32-S3 的 SPI 半双工 3-wire、RMT 或 LCD_CAM + DMA，可做到 10~25 MHz，但 ACK/turnaround 的时序逻辑要重写。
+1. 换平台：单周期 GPIO 的 MCU（RP2040 的 SIO / PIO、STM32 的 BSRR），或带 PARLIO 并行总线的 ESP32-S31。
 2. 块传输流水线化：当前读操作是「发地址 -> 读结果」两段，改成 posted read（发下一字的请求时再去读上一字），读吞吐还能再提高接近一倍。

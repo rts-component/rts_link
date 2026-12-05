@@ -1,8 +1,9 @@
-﻿idf_component_register(
+idf_component_register(
     SRCS
         "main.cpp"
         "src/dap.cpp"
         "port/esp32/probe_esp32.cpp"
+        "port/esp32/probe_esp32_dedic.cpp"
         "port/esp32/usb_cherryusb.cpp"
     INCLUDE_DIRS
         "src"
