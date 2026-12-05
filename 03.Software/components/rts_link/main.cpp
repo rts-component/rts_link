@@ -13,6 +13,10 @@
 #include "dap_config.h"
 #include "usb_cherryusb.h"
 
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
+#include "pika_shell.h"
+#endif
+
 namespace {
 
 const char *kTag = "rts_link";
@@ -53,6 +57,12 @@ extern "C" void app_main(void)
         ESP_LOGE(kTag, "usb init failed");
         return;
     }
+
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
+    // Own task: the REPL blocks on the console port and must never stall
+    // g_usb.poll(), which is what answers CMSIS-DAP requests.
+    pika_shell_start();
+#endif
 
     while (true) {
         g_usb.poll();

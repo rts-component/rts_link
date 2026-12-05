@@ -47,4 +47,13 @@ menu "RTS-Link"
         string "USB product string"
         default "CMSIS-DAP"
 
+    config RTS_LINK_CONSOLE_ENABLE
+        bool "PikaPython REPL on a CDC-ACM serial port"
+        default y
+        help
+            Adds a second USB function to the composite device: a CDC-ACM
+            serial port that runs the PikaPython interpreter and REPL. The
+            CMSIS-DAP function keeps working, the host simply sees one more COM
+            port. Turn this off to save the interpreter's flash and RAM.
+
 endmenu

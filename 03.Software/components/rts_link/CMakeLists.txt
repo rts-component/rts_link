@@ -4,6 +4,8 @@ idf_component_register(
         "src/dap.cpp"
         "port/esp32/probe_esp32.cpp"
         "port/esp32/probe_esp32_dedic.cpp"
+        "port/esp32/cdc_console_hooks.c"
+        "port/esp32/pika_shell.cpp"
         "port/esp32/usb_cherryusb.cpp"
     INCLUDE_DIRS
         "src"
@@ -15,6 +17,7 @@ idf_component_register(
         esp_driver_gpio
         esp_hw_support
         esp_timer
+        python
 )
 
 target_compile_definitions(${COMPONENT_LIB} PRIVATE

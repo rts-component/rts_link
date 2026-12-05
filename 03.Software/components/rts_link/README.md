@@ -7,7 +7,7 @@ rts_link 是用 C++ 重新实现的 DAPLink 调试器固件，核心目标是**�
 
 - CMSIS-DAP v2 调试器（WinUSB bulk，HID 作为回退）
 - WebUSB：浏览器免安装访问调试器
-- CDC 虚拟串口：透传目标 UART
+- CDC 虚拟串口控制台：跑 PikaPython 解释器，可在线敲脚本
 - 脱机烧录：解析 FLM 烧写算法，不依赖主机即可烧写目标芯片
 - RTT Viewer：经后台内存访问实时读写目标 RTT 通道
 
@@ -44,7 +44,20 @@ components/rts_link/
 └── port/esp32/           移植层（换平台只改这里）
     ├── probe_esp32.*       位翻转 + `GPIO.out_w1ts` 写引脚（默认）
     ├── probe_esp32_dedic.* 位翻转 + dedicated GPIO 单指令写引脚（独立文件）
-    └── usb_cherryusb.*     CherryUSB 实现 CMSIS-DAP v2
+    ├── usb_cherryusb.*     CherryUSB 实现 CMSIS-DAP v2 + CDC 控制台
+    ├── cdc_console.h       CDC 控制台收发接口（读/写/DTR）
+    ├── cdc_console_hooks.c CDC 的 LINE_CODING / DTR 类请求（必须用 C 编译）
+    └── pika_shell.*        PikaPython 平台层 + REPL 任务
+
+components/pikascript/
+├── CMakeLists.txt        本工程的薄包装（不动上游文件）
+├── pika_config.h         PikaPython 配置
+└── pikapython/           上游 v1.14.0 原样保留，不手工修改
+    ├── requestment.txt   版本钉子（pikascript-core / PikaStdLib / time）
+    ├── main.py           启动时执行的脚本（决定哪些模块被编译进固件）
+    ├── pikascript-core/  v1.14.0 内核
+    ├── pikascript-api/   pikaPackage 生成的绑定
+    └── pikascript-lib/   PikaStdLib / time 的 C 实现
 ```
 
 ## 两种位翻转实现（互不影响的独立文件）
@@ -76,7 +89,45 @@ components/rts_link/
 - `flm/elf`：FLM 烧写算法与 ELF 文件解析
 - `hex`：Intel HEX 文件解析
 - `rtt`：RTT 控制块定位与通道读写（通过 dap 的内存访问实现）
-- `uart`：串口抽象接口，由 probe 提供；CDC 直接把它挂到 USB 端点，不经过 dap
+- `uart`：串口抽象接口，由 probe 提供（目标 UART 透传尚未接入）
+
+## 脚本控制台（PikaPython + CDC）
+
+固件把 USB 做成复合设备：接口 0/1 是 CMSIS-DAP（WinUSB），接口 2/3 是 CDC-ACM。主机上会多出一个串口（Windows 显示为“USB 串行设备 (COMx)”），打开它就是一个 PikaPython REPL。
+
+- 打开端口（DTR 有效）后才启动解释器，所以开机 banner 和 `>>>` 提示符不会丢。
+- REPL 跑在独立任务（core 1，优先级 2，16 KB 栈），`app_main` 里的 `g_usb.poll()` 完全不受影响：脚本里写 `while True: pass` 死循环时，pyOCD / Keil 仍然能正常下载调试（已实测）。
+- 编译开关：`menuconfig → RTS-Link → PikaPython REPL on a CDC-ACM serial port`（`CONFIG_RTS_LINK_CONSOLE_ENABLE`，默认开）。关掉后 USB 描述符里不再有 CDC 接口，也不再链接解释器。
+
+### 平台层
+
+PikaPython 只要求实现一组 `pika_platform_*`，全部集中在 `port/esp32/pika_shell.cpp` 一个翻译单元里：
+
+| 函数 | 实现 |
+| --- | --- |
+| `pika_platform_repl_recv` / `getchar` / `getchar_nonblocking` | 读 CDC 接收环形缓冲（`cdc_console_read`） |
+| `pika_platform_putchar` | 写入发送缓冲，遇 `\n` 刷出，并把孤立的 `\n` 补成 `\r\n` |
+| `pika_platform_get_tick` / `sleep_ms` / `thread_delay` | `esp_timer` + FreeRTOS |
+| `pika_platform_clear` / `reboot` | ANSI 清屏 / `esp_restart` |
+
+放在同一个文件里是刻意的：`PikaPlatform.c` 里的默认实现都是 weak 符号，如果强符号所在的目标文件没有被任何东西引用，链接器压根不会把它拉进来。`app_main` 调 `pika_shell_start()` 就保证了这个目标文件一定被链接。
+
+CDC 的数据面在 `usb_cherryusb.cpp`（中断里收包进 StreamBuffer，发送侧带信号量做流控并补 ZLP），类请求在 `cdc_console_hooks.c`——它必须用 C 编译，因为 `usb_cdc.h` 里的 `} __PACKED;` 写法过不了 C++ 编译器。
+
+### 升级 PikaPython
+
+`components/pikascript/pikapython/` 下的上游文件不手工修改，升级只需三步：
+
+1. 改 `pikapython/requestment.txt` 里的版本号（例如 `pikascript-core==v1.15.0`）；
+2. 用 PikaPython 发行包里 `bsp/esp32/components/PikaPython/` 的 `pikaPackage.exe`（连同同目录的 `rust-msc-latest-win10.exe`）在该目录执行一次，它会重写 `pikascript-core/`、`pikascript-api/`、`pikascript-lib/`；
+3. `idf.py build`。
+
+> `pikascript-core/` 是包服务器上的 `pikascript-core` 包，内容就是 release 的 `src/`（本项目用的 v1.14.0 已逐文件比对：46 个文件与官方 zip 内的 `src/` 完全相同）。`main.py` 里 `import` 了哪些模块，就只有哪些模块被编译进固件——想加模块（比如 `math`）就同时在 `requestment.txt` 加版本、在 `main.py` 里 import。
+
+### 已知限制
+
+- 脚本死循环会一直占用 core 1（DAP 不受影响），只能复位设备才能拿回控制台。
+- 目前没有给脚本开放目标芯片访问接口（只能算数和用 `time`）；后续可以加一个 `rts` 模块，把 `mem.read32 / write32`、`flash.program` 暴露给脚本。
 
 ## 移植约定
 

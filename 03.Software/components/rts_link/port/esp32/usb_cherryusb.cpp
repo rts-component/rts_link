@@ -1,15 +1,20 @@
 ﻿#include "usb_cherryusb.h"
 
+#include <cstring>
+
+#include "cdc_console.h"
 #include "dap.h"
 #include "dap_config.h"
 #include "dap_protocol.h"
 
 extern "C" {
 #include "usbd_core.h"
+#include "usbd_cdc_acm.h"
 }
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 
 namespace rtslink {
@@ -22,6 +27,14 @@ namespace {
 constexpr uint8_t kDapInEp = 0x81;
 constexpr uint8_t kDapOutEp = 0x01;
 
+// Second function of the composite device: a CDC-ACM serial port. Endpoint
+// numbers are chosen so that the CMSIS-DAP pair (1) is untouched.
+constexpr uint8_t kCdcNotifyEp = 0x82;
+constexpr uint8_t kCdcOutEp = 0x03;
+constexpr uint8_t kCdcInEp = 0x83;
+constexpr uint16_t kCdcEpMps = 64;
+constexpr uint8_t kCdcFirstInterface = 2;
+
 constexpr uint8_t kWinUsbVendorCode = 0x20;
 // Function subset header (8) + compatible ID (20) + registry property (132).
 constexpr uint16_t kWinUsbFunctionSubsetLen =
@@ -29,9 +42,11 @@ constexpr uint16_t kWinUsbFunctionSubsetLen =
 constexpr uint16_t kWinUsbDescriptorSetLen =
     WINUSB_DESCRIPTOR_SET_HEADER_SIZE + kWinUsbFunctionSubsetLen;
 
-constexpr uint16_t kConfigSize = 9 + 8 + 9 + 7 + 7 + 9;
+constexpr uint16_t kConfigSize =
+    9 + 8 + 9 + 7 + 7 + 9 + CDC_ACM_DESCRIPTOR_LEN;
 constexpr uint8_t kConfigValue = 1;
 constexpr uint8_t kDapInterfaceStringIndex = 4;
+constexpr uint8_t kCdcInterfaceStringIndex = 5;
 
 // Microsoft OS 2.0 descriptor set. The device is a composite (bDeviceClass 0xEF)
 // device like DAPLink, so the compatible ID lives in a function subset that
@@ -59,7 +74,7 @@ static const uint8_t kDeviceDescriptor[] = {
 };
 
 static const uint8_t kConfigDescriptor[] = {
-    USB_CONFIG_DESCRIPTOR_INIT(kConfigSize, 2, kConfigValue, USB_CONFIG_BUS_POWERED, 100),
+    USB_CONFIG_DESCRIPTOR_INIT(kConfigSize, 4, kConfigValue, USB_CONFIG_BUS_POWERED, 100),
     // Interface 1 carries no endpoints. It only completes the interface
     // association so the device is enumerated as composite and Windows binds
     // WinUSB to the whole CMSIS-DAP function.
@@ -68,16 +83,22 @@ static const uint8_t kConfigDescriptor[] = {
     USB_ENDPOINT_DESCRIPTOR_INIT(kDapOutEp, USB_ENDPOINT_TYPE_BULK, DAP_PACKET_SIZE, 0x00),
     USB_ENDPOINT_DESCRIPTOR_INIT(kDapInEp, USB_ENDPOINT_TYPE_BULK, DAP_PACKET_SIZE, 0x00),
     USB_INTERFACE_DESCRIPTOR_INIT(1, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00),
+    // CDC-ACM function (control interface 2 + data interface 3). It brings its
+    // own IAD, so the WinUSB subset above is unaffected.
+    CDC_ACM_DESCRIPTOR_INIT(kCdcFirstInterface, kCdcNotifyEp, kCdcOutEp, kCdcInEp, kCdcEpMps,
+                            kCdcInterfaceStringIndex),
 };
 
 static const uint8_t kOtherSpeedConfigDescriptor[] = {
-    USB_OTHER_SPEED_CONFIG_DESCRIPTOR_INIT(kConfigSize, 2, kConfigValue,
+    USB_OTHER_SPEED_CONFIG_DESCRIPTOR_INIT(kConfigSize, 4, kConfigValue,
                                            USB_CONFIG_BUS_POWERED, 100),
     USB_IAD_DESCRIPTOR_INIT(0, 2, 0xFF, 0x00, 0x00),
     USB_INTERFACE_DESCRIPTOR_INIT(0, 0x00, 0x02, 0xFF, 0x00, 0x00, kDapInterfaceStringIndex),
     USB_ENDPOINT_DESCRIPTOR_INIT(kDapOutEp, USB_ENDPOINT_TYPE_BULK, DAP_PACKET_SIZE, 0x00),
     USB_ENDPOINT_DESCRIPTOR_INIT(kDapInEp, USB_ENDPOINT_TYPE_BULK, DAP_PACKET_SIZE, 0x00),
     USB_INTERFACE_DESCRIPTOR_INIT(1, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00),
+    CDC_ACM_DESCRIPTOR_INIT(kCdcFirstInterface, kCdcNotifyEp, kCdcOutEp, kCdcInEp, kCdcEpMps,
+                            kCdcInterfaceStringIndex),
 };
 
 static const uint8_t kDeviceQualifierDescriptor[] = {
@@ -128,6 +149,8 @@ const char *string_descriptor_callback(uint8_t speed, uint8_t index)
         return g_serial;
     case kDapInterfaceStringIndex:
         return "CMSIS-DAP";
+    case kCdcInterfaceStringIndex:
+        return "rts-link console";
     default:
         return nullptr;
     }
@@ -183,6 +206,11 @@ SemaphoreHandle_t g_request_sem = nullptr;
 struct usbd_interface g_dap_interface;
 struct usbd_endpoint g_dap_out_ep;
 struct usbd_endpoint g_dap_in_ep;
+
+struct usbd_interface g_cdc_control_interface;
+struct usbd_interface g_cdc_data_interface;
+struct usbd_endpoint g_cdc_out_ep;
+struct usbd_endpoint g_cdc_in_ep;
 
 inline uint16_t next_index(uint16_t index)
 {
@@ -284,6 +312,86 @@ void dap_in_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
     arm_out_read(false);
 }
 
+// ---------------------------------------------------------------------------
+// CDC-ACM console
+// ---------------------------------------------------------------------------
+
+constexpr size_t kCdcRxRingSize = 1024;
+constexpr size_t kCdcTxChunk = 512;
+
+USB_NOCACHE_RAM_SECTION USB_MEM_ALIGNX uint8_t g_cdc_rx_ep_buf[kCdcEpMps];
+USB_NOCACHE_RAM_SECTION USB_MEM_ALIGNX uint8_t g_cdc_tx_buf[kCdcTxChunk];
+
+StreamBufferHandle_t g_cdc_rx_ring = nullptr;
+SemaphoreHandle_t g_cdc_tx_mutex = nullptr;
+SemaphoreHandle_t g_cdc_tx_done = nullptr;
+volatile bool g_cdc_tx_busy = false;
+volatile bool g_cdc_configured = false;
+
+void cdc_arm_read()
+{
+    usbd_ep_start_read(0, kCdcOutEp, g_cdc_rx_ep_buf, kCdcEpMps);
+}
+
+void cdc_out_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
+{
+    (void)busid;
+    (void)ep;
+
+    BaseType_t woken = pdFALSE;
+    if ((nbytes != 0) && (g_cdc_rx_ring != nullptr)) {
+        xStreamBufferSendFromISR(g_cdc_rx_ring, g_cdc_rx_ep_buf, nbytes, &woken);
+    }
+    cdc_arm_read();
+    portYIELD_FROM_ISR(woken);
+}
+
+void cdc_in_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
+{
+    (void)busid;
+    (void)ep;
+    (void)nbytes;
+
+    g_cdc_tx_busy = false;
+    BaseType_t woken = pdFALSE;
+    if (g_cdc_tx_done != nullptr) {
+        xSemaphoreGiveFromISR(g_cdc_tx_done, &woken);
+    }
+    portYIELD_FROM_ISR(woken);
+}
+
+// Called on SET_CONFIGURATION: the host may have restarted the data toggle, so
+// drop whatever was queued and arm the first OUT read.
+void cdc_start()
+{
+    if (g_cdc_rx_ring != nullptr) {
+        xStreamBufferReset(g_cdc_rx_ring);
+    }
+    g_cdc_tx_busy = false;
+    g_cdc_configured = true;
+    cdc_arm_read();
+}
+
+void cdc_stop()
+{
+    g_cdc_configured = false;
+    g_cdc_tx_busy = false;
+    if (g_cdc_rx_ring != nullptr) {
+        xStreamBufferReset(g_cdc_rx_ring);
+    }
+}
+
+// Block until the endpoint that is currently carrying data reports completion.
+bool cdc_wait_tx_idle(uint32_t timeout_ms)
+{
+    while (g_cdc_tx_busy) {
+        if (xSemaphoreTake(g_cdc_tx_done, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void usb_event_callback(uint8_t busid, uint8_t event)
 {
     (void)busid;
@@ -291,10 +399,12 @@ void usb_event_callback(uint8_t busid, uint8_t event)
     switch (event) {
     case USBD_EVENT_RESET:
         queue_reset();
+        cdc_stop();
         break;
     case USBD_EVENT_CONFIGURED:
         queue_reset();
         arm_out_read(false);
+        cdc_start();
         break;
     default:
         break;
@@ -302,6 +412,59 @@ void usb_event_callback(uint8_t busid, uint8_t event)
 }
 
 } // namespace
+
+extern "C" int cdc_console_read(uint8_t *buf, size_t len, uint32_t timeout_ms)
+{
+    if ((g_cdc_rx_ring == nullptr) || !g_cdc_configured) {
+        return 0;
+    }
+    return static_cast<int>(
+        xStreamBufferReceive(g_cdc_rx_ring, buf, len, pdMS_TO_TICKS(timeout_ms)));
+}
+
+extern "C" int cdc_console_write(const uint8_t *buf, size_t len, uint32_t timeout_ms)
+{
+    if ((g_cdc_tx_mutex == nullptr) || (g_cdc_tx_done == nullptr) || !g_cdc_configured) {
+        return -1;
+    }
+    if (xSemaphoreTake(g_cdc_tx_mutex, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
+        return 0;
+    }
+
+    size_t sent = 0;
+    int result = static_cast<int>(sent);
+    while (sent < len) {
+        if (!cdc_wait_tx_idle(timeout_ms)) {
+            result = (sent > 0) ? static_cast<int>(sent) : 0;
+            xSemaphoreGive(g_cdc_tx_mutex);
+            return result;
+        }
+
+        size_t chunk = len - sent;
+        if (chunk > kCdcTxChunk) {
+            chunk = kCdcTxChunk;
+        }
+        memcpy(g_cdc_tx_buf, buf + sent, chunk);
+        g_cdc_tx_busy = true;
+        usbd_ep_start_write(0, kCdcInEp, g_cdc_tx_buf, chunk);
+        sent += chunk;
+
+        if ((chunk % kCdcEpMps) == 0) {
+            // A packet-aligned transfer needs a zero-length packet, otherwise
+            // the host read stays pending until the next write arrives.
+            if (!cdc_wait_tx_idle(timeout_ms)) {
+                xSemaphoreGive(g_cdc_tx_mutex);
+                return static_cast<int>(sent);
+            }
+            g_cdc_tx_busy = true;
+            usbd_ep_start_write(0, kCdcInEp, nullptr, 0);
+        }
+        result = static_cast<int>(sent);
+    }
+
+    xSemaphoreGive(g_cdc_tx_mutex);
+    return result;
+}
 
 UsbCherryUsb::UsbCherryUsb(Dap &dap, const char *manufacturer, const char *product,
                            const char *serial)
@@ -330,10 +493,35 @@ bool UsbCherryUsb::init()
     g_dap_in_ep.ep_addr = kDapInEp;
     g_dap_in_ep.ep_cb = dap_in_callback;
 
+    // The console receiver runs from the USB interrupt into a stream buffer, so
+    // the REPL task never touches the endpoint or the packet memory.
+    if (g_cdc_rx_ring == nullptr) {
+        g_cdc_rx_ring = xStreamBufferCreate(kCdcRxRingSize, 1);
+        g_cdc_tx_mutex = xSemaphoreCreateMutex();
+        g_cdc_tx_done = xSemaphoreCreateBinary();
+        if ((g_cdc_rx_ring == nullptr) || (g_cdc_tx_mutex == nullptr) ||
+            (g_cdc_tx_done == nullptr)) {
+            return false;
+        }
+    }
+
+    g_cdc_control_interface = usbd_interface{};
+    g_cdc_data_interface = usbd_interface{};
+    g_cdc_out_ep.ep_addr = kCdcOutEp;
+    g_cdc_out_ep.ep_cb = cdc_out_callback;
+    g_cdc_in_ep.ep_addr = kCdcInEp;
+    g_cdc_in_ep.ep_cb = cdc_in_callback;
+
     usbd_desc_register(0, &s_usb_descriptor);
     usbd_add_interface(0, &g_dap_interface);
     usbd_add_endpoint(0, &g_dap_out_ep);
     usbd_add_endpoint(0, &g_dap_in_ep);
+    // Interface numbers follow the order of the add calls and must match the
+    // descriptor: 0/1 CMSIS-DAP, 2/3 CDC control and data.
+    usbd_add_interface(0, usbd_cdc_acm_init_intf(0, &g_cdc_control_interface));
+    usbd_add_interface(0, usbd_cdc_acm_init_intf(0, &g_cdc_data_interface));
+    usbd_add_endpoint(0, &g_cdc_out_ep);
+    usbd_add_endpoint(0, &g_cdc_in_ep);
 
     return usbd_initialize(0, ESP_USBD_BASE, usb_event_callback) == 0;
 }
