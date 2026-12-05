@@ -2,11 +2,11 @@
     SRCS
         "main.cpp"
         "src/dap.cpp"
-        "src/probe_esp32.cpp"
-        "src/usb_cherryusb.cpp"
+        "port/esp32/probe_esp32.cpp"
+        "port/esp32/usb_cherryusb.cpp"
     INCLUDE_DIRS
-        "include"
         "src"
+        "port/esp32"
     REQUIRES
         "cherry-embedded__cherryusb"
     PRIV_REQUIRES
