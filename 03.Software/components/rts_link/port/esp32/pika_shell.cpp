@@ -29,21 +29,14 @@ namespace {
 
 const char *kTag = "pika";
 
-// The interpreter prints through pika_platform_putchar, one character at a
-// time. Batching them into a line keeps the console from spending a USB
-// transaction per byte.
-constexpr size_t kTxBufferSize = 256;
-char g_tx_buffer[kTxBufferSize];
-size_t g_tx_length = 0;
-char g_last_tx_char = '\0';
-
 constexpr uint32_t kReadTimeoutMs = 100;
+constexpr uint32_t kWriteTimeoutMs = 100;
 constexpr uint32_t kStackSize = 16 * 1024;
 constexpr UBaseType_t kPriority = 2;
 constexpr BaseType_t kCore = 1;
 
-char s_greeting[] =
-    "rts-link console: PikaPython REPL, type help() for help\r\n";
+char g_last_tx_char = '\0';
+bool g_greeted = false;
 
 // `version()` — PikaPython has no script-visible accessor for its own version,
 // and the binding table that would declare one is generated, so the command is
@@ -72,29 +65,89 @@ void register_console_commands(PikaObj *root)
 
 TaskHandle_t g_shell_task = nullptr;
 
-void console_flush()
+bool write_all(const char *data, size_t length, int attempts)
 {
-    if (g_tx_length == 0) {
+    size_t sent = 0;
+    while (sent < length) {
+        const int written = cdc_console_write(
+            reinterpret_cast<const uint8_t *>(data) + sent, length - sent, kWriteTimeoutMs);
+        if (written > 0) {
+            sent += static_cast<size_t>(written);
+            continue;
+        }
+        if (--attempts <= 0) {
+            // Nobody is reading: drop instead of stalling the interpreter.
+            return false;
+        }
+    }
+    return true;
+}
+
+// Normal output must never block the VM: one attempt per chunk, then drop.
+void console_write(const char *data, size_t length)
+{
+    char chunk[128];
+    size_t used = 0;
+
+    for (size_t i = 0; i < length; ++i) {
+        const char ch = data[i];
+        const char prev = (i > 0) ? data[i - 1] : g_last_tx_char;
+        // A bare LF moves the cursor down without returning to column 0, which
+        // turns every prompt into a staircase in a plain terminal.
+        if ((ch == '\n') && (prev != '\r')) {
+            if ((used + 2) > sizeof(chunk)) {
+                write_all(chunk, used, 1);
+                used = 0;
+            }
+            chunk[used++] = '\r';
+        }
+        if ((used + 1) > sizeof(chunk)) {
+            write_all(chunk, used, 1);
+            used = 0;
+        }
+        chunk[used++] = ch;
+    }
+    if (used > 0) {
+        write_all(chunk, used, 1);
+    }
+    if (length > 0) {
+        g_last_tx_char = data[length - 1];
+    }
+}
+
+// The boot banner is written before anybody can be listening, so the console
+// announces itself again when a host attaches or sends the first byte.
+bool greet()
+{
+    char line[112];
+    const int length = std::snprintf(
+        line, sizeof(line),
+        "\r\nrts-link console, PikaPython %s -- version() / help('modules')\r\n>>> ",
+        g_version_number);
+    if (length <= 0) {
+        return true;
+    }
+    return write_all(line, static_cast<size_t>(length), 4);
+}
+
+// Retried by the read loop until it actually reaches the host: a transfer left
+// over from boot blocks the endpoint until someone reads it.
+void greet_once()
+{
+    if (g_greeted) {
         return;
     }
-    cdc_console_write(reinterpret_cast<const uint8_t *>(g_tx_buffer), g_tx_length, 1000);
-    g_tx_length = 0;
+    g_greeted = greet();
 }
 
 void shell_task(void *)
 {
-    // Nothing to show before the host opens the port, and whatever is written
-    // then would block on an IN transfer nobody reads.
-    while (!cdc_console_connected()) {
-        vTaskDelay(pdMS_TO_TICKS(100));
-    }
+    ESP_LOGI(kTag, "starting interpreter (heap %d bytes)", esp_get_free_heap_size());
 
-    ESP_LOGI(kTag, "console open, starting interpreter (heap %d bytes)",
-             esp_get_free_heap_size());
-
+    // Started unconditionally: the console must work even for hosts that never
+    // raise DTR, and the interpreter has to be ready before the first line.
     PikaObj *root = pikaPythonInit();
     register_console_commands(root);
-    pika_platform_printf(s_greeting);
 
     ESP_LOGI(kTag, "interpreter ready");
 
@@ -117,9 +170,11 @@ extern "C" char pika_platform_getchar(void)
 {
     uint8_t ch = 0;
     for (;;) {
-        // Flush first: whatever was printed before the read is the prompt.
-        console_flush();
+        if (cdc_console_take_connect_event()) {
+            greet_once();
+        }
         if (cdc_console_read(&ch, 1, kReadTimeoutMs) == 1) {
+            greet_once();
             return static_cast<char>(ch);
         }
         if (!cdc_console_connected()) {
@@ -136,6 +191,7 @@ extern "C" int pika_platform_getchar_nonblocking(char *ch)
     if ((ch == nullptr) || (cdc_console_read(&byte, 1, 0) != 1)) {
         return -1;
     }
+    greet_once();
     *ch = static_cast<char>(byte);
     return 0;
 }
@@ -143,13 +199,17 @@ extern "C" int pika_platform_getchar_nonblocking(char *ch)
 // Read exactly `size` bytes, or as many as arrive before `timeout` expires.
 extern "C" int pika_platform_repl_recv(uint8_t *buff, size_t size, uint32_t timeout)
 {
-    console_flush();
+    if (cdc_console_take_connect_event()) {
+        greet_once();
+    }
 
     const bool forever = (timeout == PIKA_TIMEOUT_FOREVER);
     const TickType_t start = xTaskGetTickCount();
     size_t received = 0;
 
     while (received < size) {
+        greet_once();
+
         const int got = cdc_console_read(buff + received, size - received, kReadTimeoutMs);
         if (got > 0) {
             received += static_cast<size_t>(got);
@@ -167,23 +227,42 @@ extern "C" int pika_platform_repl_recv(uint8_t *buff, size_t size, uint32_t time
 
 extern "C" int pika_platform_putchar(char ch)
 {
-    if (g_tx_length == kTxBufferSize) {
-        console_flush();
-    }
-    // A bare LF moves the cursor down without returning to column 0, which
-    // turns every prompt into a staircase in a plain terminal.
-    if ((ch == '\n') && (g_last_tx_char != '\r')) {
-        g_tx_buffer[g_tx_length++] = '\r';
-        if (g_tx_length == kTxBufferSize) {
-            console_flush();
-        }
-    }
-    g_tx_buffer[g_tx_length++] = ch;
-    g_last_tx_char = ch;
-    if (ch == '\n') {
-        console_flush();
-    }
+    console_write(&ch, 1);
     return 0;
+}
+
+// Every printf is written in one go: the shell echoes each keystroke with
+// printf("%c"), so a line-buffered sink would make typing look dead.
+extern "C" int pika_platform_vprintf(char *fmt, va_list args)
+{
+    if (fmt == nullptr) {
+        return -1;
+    }
+
+    char local[PIKA_SPRINTF_BUFF_SIZE];
+    va_list measuring;
+    va_copy(measuring, args);
+    const int needed = std::vsnprintf(local, sizeof(local), fmt, measuring);
+    va_end(measuring);
+    if (needed < 0) {
+        return needed;
+    }
+    if (static_cast<size_t>(needed) < sizeof(local)) {
+        console_write(local, static_cast<size_t>(needed));
+        return needed;
+    }
+
+    // Longer than the stack buffer: format again into exactly sized memory
+    // instead of truncating.
+    char *heap = static_cast<char *>(pika_platform_malloc(static_cast<size_t>(needed) + 1));
+    if (heap == nullptr) {
+        console_write(local, sizeof(local) - 1);
+        return needed;
+    }
+    std::vsnprintf(heap, static_cast<size_t>(needed) + 1, fmt, args);
+    console_write(heap, static_cast<size_t>(needed));
+    pika_platform_free(heap);
+    return needed;
 }
 
 extern "C" int64_t pika_platform_get_tick(void)

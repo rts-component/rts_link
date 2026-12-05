@@ -21,6 +21,11 @@ int cdc_console_write(const uint8_t *buf, size_t len, uint32_t timeout_ms);
 // True while the host keeps the port open (DTR asserted).
 bool cdc_console_connected(void);
 
+// True once after the host opened the port (DTR rising edge or SET_LINE_CODING).
+// Terminals that do neither produce no event; input still arrives normally, so
+// callers treat this only as a cue to re-announce the console.
+bool cdc_console_take_connect_event(void);
+
 #ifdef __cplusplus
 }
 #endif

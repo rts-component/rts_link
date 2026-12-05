@@ -24,16 +24,29 @@ static struct cdc_line_coding s_line_coding = {
 };
 
 static volatile bool s_dtr = false;
+static volatile bool s_connect_event = false;
 
 bool cdc_console_connected(void)
 {
     return s_dtr;
 }
 
+bool cdc_console_take_connect_event(void)
+{
+    if (!s_connect_event) {
+        return false;
+    }
+    s_connect_event = false;
+    return true;
+}
+
 void usbd_cdc_acm_set_dtr(uint8_t busid, uint8_t intf, bool dtr)
 {
     (void)busid;
     (void)intf;
+    if (dtr && !s_dtr) {
+        s_connect_event = true;
+    }
     s_dtr = dtr;
 }
 
@@ -56,6 +69,9 @@ void usbd_cdc_acm_set_line_coding(uint8_t busid, uint8_t intf, struct cdc_line_c
     (void)busid;
     (void)intf;
     s_line_coding = *line_coding;
+    // Windows issues this whenever an application opens the port, which makes
+    // it a second "host attached" cue next to DTR.
+    s_connect_event = true;
 }
 
 void usbd_cdc_acm_send_break(uint8_t busid, uint8_t intf)
