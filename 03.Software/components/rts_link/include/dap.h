@@ -1,18 +1,18 @@
-#pragma once
+﻿#pragma once
 
 #include <cstdint>
 
 #include "probe.h"
-#include "rts_dap_config.h"
-#include "rts_dap_protocol.h"
+#include "dap_config.h"
+#include "dap_protocol.h"
 
-namespace rts {
+namespace rtslink {
 
 struct DapInfo {
     const char *vendor = "";
     const char *product = "";
     const char *serial = "";
-    const char *version = RTS_DAP_VERSION;
+    const char *version = DAP_VERSION;
 };
 
 // CMSIS-DAP command engine. Platform independent: it only talks to a Probe.
@@ -67,4 +67,4 @@ private:
     volatile bool abort_ = false;
 };
 
-} // namespace rts
+} // namespace rtslink

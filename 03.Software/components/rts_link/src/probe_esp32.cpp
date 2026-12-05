@@ -1,4 +1,4 @@
-#include "probe_esp32.h"
+﻿#include "probe_esp32.h"
 
 #include "driver/gpio.h"
 #include "esp_log.h"
@@ -6,9 +6,9 @@
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 
-#include "rts_dap_protocol.h"
+#include "dap_protocol.h"
 
-namespace rts {
+namespace rtslink {
 namespace {
 
 constexpr const char *kTag = "rts_probe";
@@ -376,7 +376,7 @@ uint32_t Esp32Probe::timestamp()
 
 uint32_t Esp32Probe::timestamp_clock() const
 {
-    return RTS_DAP_TIMESTAMP_CLOCK;
+    return DAP_TIMESTAMP_CLOCK;
 }
 
-} // namespace rts
+} // namespace rtslink

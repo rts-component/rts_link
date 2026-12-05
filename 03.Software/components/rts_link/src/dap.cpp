@@ -1,11 +1,11 @@
-#include "dap.h"
+﻿#include "dap.h"
 
 #include <cstring>
 
-#include "rts_dap_config.h"
-#include "rts_dap_protocol.h"
+#include "dap_config.h"
+#include "dap_protocol.h"
 
-namespace rts {
+namespace rtslink {
 namespace {
 
 inline uint32_t le32(const uint8_t *p)
@@ -81,11 +81,11 @@ uint32_t Dap::info(uint8_t id, uint8_t *out)
         return 4;
     }
     case DAP_ID_PACKET_COUNT:
-        out[0] = RTS_DAP_PACKET_COUNT;
+        out[0] = DAP_PACKET_COUNT;
         return 1;
     case DAP_ID_PACKET_SIZE:
-        out[0] = static_cast<uint8_t>(RTS_DAP_PACKET_SIZE);
-        out[1] = static_cast<uint8_t>(RTS_DAP_PACKET_SIZE >> 8);
+        out[0] = static_cast<uint8_t>(DAP_PACKET_SIZE);
+        out[1] = static_cast<uint8_t>(DAP_PACKET_SIZE >> 8);
         return 2;
     default:
         return 0;
@@ -664,4 +664,4 @@ uint32_t Dap::execute_command(const uint8_t *request, uint8_t *response)
     return total;
 }
 
-} // namespace rts
+} // namespace rtslink

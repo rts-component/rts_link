@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <cstdint>
 
@@ -6,15 +6,15 @@
 #include "soc/gpio_struct.h"
 
 #include "probe.h"
-#include "rts_dap_config.h"
+#include "dap_config.h"
 
-namespace rts {
+namespace rtslink {
 
 struct Esp32ProbeConfig {
-    int swclk_pin = RTS_DAP_SWCLK_PIN;
-    int swdio_pin = RTS_DAP_SWDIO_PIN;
-    int nrst_pin = RTS_DAP_NRST_PIN;
-    uint32_t default_clock_hz = RTS_DAP_DEFAULT_CLOCK_HZ;
+    int swclk_pin = DAP_SWCLK_PIN;
+    int swdio_pin = DAP_SWDIO_PIN;
+    int nrst_pin = DAP_NRST_PIN;
+    uint32_t default_clock_hz = DAP_DEFAULT_CLOCK_HZ;
 };
 
 // Bit-banged SWD probe using the ESP32-S3 GPIO peripheral.
@@ -79,4 +79,4 @@ private:
     bool initialized_ = false;
 };
 
-} // namespace rts
+} // namespace rtslink

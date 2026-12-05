@@ -1,9 +1,9 @@
-#pragma once
+﻿#pragma once
 
 #include <cstdint>
 
 // CMSIS-DAP command and response identifiers (CMSIS-DAP specification).
-namespace rts {
+namespace rtslink {
 
 // Command IDs
 enum DapCommand : uint8_t {
@@ -94,4 +94,4 @@ inline constexpr uint32_t DP_CTRL_STAT = 0x04;
 inline constexpr uint32_t DP_SELECT = 0x08;
 inline constexpr uint32_t DP_RDBUFF = 0x0C;
 
-} // namespace rts
+} // namespace rtslink

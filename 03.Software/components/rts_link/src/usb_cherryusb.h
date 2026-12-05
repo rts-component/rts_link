@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 
 #include "usb_transport.h"
 
-namespace rts {
+namespace rtslink {
 
 class Dap;
 
@@ -21,4 +21,4 @@ private:
     const char *serial_;
 };
 
-} // namespace rts
+} // namespace rtslink

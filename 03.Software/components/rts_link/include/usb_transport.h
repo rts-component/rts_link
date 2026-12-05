@@ -1,6 +1,6 @@
-#pragma once
+﻿#pragma once
 
-namespace rts {
+namespace rtslink {
 
 class Dap;
 
@@ -17,4 +17,4 @@ public:
     virtual void poll() = 0;
 };
 
-} // namespace rts
+} // namespace rtslink

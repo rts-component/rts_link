@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 
 #include <cstdint>
 
-namespace rts {
+namespace rtslink {
 
 // SWD bus behaviour configured by the debugger through CMSIS-DAP.
 struct SwdConfig {
@@ -50,4 +50,4 @@ public:
     virtual uint32_t timestamp_clock() const = 0;
 };
 
-} // namespace rts
+} // namespace rtslink

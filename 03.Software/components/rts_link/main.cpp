@@ -9,18 +9,18 @@
 
 #include "dap.h"
 #include "probe_esp32.h"
-#include "rts_dap_config.h"
+#include "dap_config.h"
 #include "usb_cherryusb.h"
 
 namespace {
 
-const char *kTag = "rts_daplink";
+const char *kTag = "rts_link";
 
 char g_serial[13] = "000000000000";
 
-rts::Esp32Probe g_probe;
-rts::Dap g_dap(g_probe, rts::DapInfo{"RTS", RTS_DAP_PRODUCT_NAME, g_serial, RTS_DAP_VERSION});
-rts::UsbCherryUsb g_usb(g_dap, "RTS", RTS_DAP_PRODUCT_NAME, g_serial);
+rtslink::Esp32Probe g_probe;
+rtslink::Dap g_dap(g_probe, rtslink::DapInfo{"rts-link", DAP_PRODUCT_NAME, g_serial, DAP_VERSION});
+rtslink::UsbCherryUsb g_usb(g_dap, "rts-link", DAP_PRODUCT_NAME, g_serial);
 
 } // namespace
 
@@ -37,7 +37,7 @@ extern "C" void app_main(void)
     }
 
     ESP_LOGI(kTag, "CMSIS-DAP ready (SWCLK=%d, SWDIO=%d, nRESET=%d, serial=%s)",
-             RTS_DAP_SWCLK_PIN, RTS_DAP_SWDIO_PIN, RTS_DAP_NRST_PIN, g_serial);
+             DAP_SWCLK_PIN, DAP_SWDIO_PIN, DAP_NRST_PIN, g_serial);
 
     if (!g_usb.init()) {
         ESP_LOGE(kTag, "usb init failed");
