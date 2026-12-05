@@ -1,4 +1,4 @@
-﻿#include "probe_esp32.h"
+#include "probe_esp32.h"
 
 #include "driver/gpio.h"
 #include "esp_log.h"
@@ -88,7 +88,6 @@ void Esp32Probe::set_clock(uint32_t hz)
 
     if (half_period <= kHalfPeriodOverheadCycles + (kLoopCyclesX10 / 10u)) {
         // Faster than the bit-bang loop can sustain: run flat out.
-        fast_clock_ = true;
         delay_units_ = 1;
         return;
     }
@@ -99,7 +98,6 @@ void Esp32Probe::set_clock(uint32_t hz)
         units = 1;
     }
     delay_units_ = units;
-    fast_clock_ = false;
 }
 
 void Esp32Probe::set_swd_config(const SwdConfig &config)
@@ -110,63 +108,80 @@ void Esp32Probe::set_swd_config(const SwdConfig &config)
     }
 }
 
-void Esp32Probe::bit_delay()
+namespace {
+
+// Wire level primitives for the bit-bang loops. They live here as plain file
+// local functions because a template instantiated into a COMDAT section trips
+// the Xtensa linker ("l32r: literal placed after use").
+__attribute__((always_inline)) inline void wire_hi(uint32_t mask) { GPIO.out_w1ts = mask; }
+__attribute__((always_inline)) inline void wire_lo(uint32_t mask) { GPIO.out_w1tc = mask; }
+__attribute__((always_inline)) inline void dir_hi(uint32_t mask) { GPIO.enable_w1ts = mask; }
+__attribute__((always_inline)) inline void dir_lo(uint32_t mask) { GPIO.enable_w1tc = mask; }
+__attribute__((always_inline)) inline uint32_t wire_in() { return GPIO.in; }
+
+// units >= 1; --units == 0 means "no delay" for this half period (the host
+// asked for more clock than the bit-bang loop can sustain)..
+__attribute__((always_inline)) inline void delay_cycles(uint32_t units)
 {
-    if (fast_clock_) {
+    while (--units != 0) {
         __asm__ __volatile__("nop");
-        return;
-    }
-    uint32_t n = delay_units_;
-    while (--n != 0) {
-        __asm__ __volatile__("nop");
     }
 }
 
-IRAM_ATTR void Esp32Probe::clock_cycle()
+__attribute__((always_inline)) inline void clk_cycle(uint32_t clk, uint32_t units)
 {
-    clk_low();
-    bit_delay();
-    clk_high();
-    bit_delay();
+    wire_lo(clk);
+    delay_cycles(units);
+    wire_hi(clk);
+    delay_cycles(units);
 }
 
-IRAM_ATTR void Esp32Probe::write_bit(uint32_t bit)
+__attribute__((always_inline)) inline void write_bit(uint32_t clk, uint32_t dio, uint32_t bit,
+                                                     uint32_t units)
 {
-    dio_write(bit);
-    clk_low();
-    bit_delay();
-    clk_high();
-    bit_delay();
+    // A branch beats a second GPIO store: a store costs about as much as a
+    // taken branch.
+    if ((bit & 1u) != 0) {
+        wire_hi(dio);
+    } else {
+        wire_lo(dio);
+    }
+    wire_lo(clk);
+    delay_cycles(units);
+    wire_hi(clk);
+    delay_cycles(units);
 }
 
-IRAM_ATTR void Esp32Probe::read_bit(uint32_t &bit)
+__attribute__((always_inline)) inline uint32_t read_bit(uint32_t clk, uint32_t dio, uint32_t units)
 {
-    clk_low();
-    bit_delay();
-    bit = dio_read();
-    clk_high();
-    bit_delay();
+    wire_lo(clk);
+    delay_cycles(units);
+    const uint32_t level = wire_in();
+    wire_hi(clk);
+    delay_cycles(units);
+    return (level & dio) != 0 ? 1u : 0u;
 }
 
-IRAM_ATTR void Esp32Probe::swj_sequence(uint32_t count, const uint8_t *data)
+IRAM_ATTR void swj_sequence_body(uint32_t clk, uint32_t dio, uint32_t units, uint32_t count,
+                                 const uint8_t *data)
 {
     uint32_t value = 0;
     uint32_t bits = 0;
 
-    dio_output_enable();
+    dir_hi(dio);
     while (count-- != 0) {
         if (bits == 0) {
             value = *data++;
             bits = 8;
         }
-        dio_write(value & 1u);
-        clock_cycle();
+        write_bit(clk, dio, value, units);
         value >>= 1;
         bits--;
     }
 }
 
-IRAM_ATTR void Esp32Probe::swd_sequence(uint32_t info, const uint8_t *swdo, uint8_t *swdi)
+IRAM_ATTR void swd_sequence_body(uint32_t clk, uint32_t dio, uint32_t units, uint32_t info,
+                                 const uint8_t *swdo, uint8_t *swdi)
 {
     uint32_t remaining = info & SWD_SEQUENCE_CLK;
     if (remaining == 0) {
@@ -174,35 +189,35 @@ IRAM_ATTR void Esp32Probe::swd_sequence(uint32_t info, const uint8_t *swdo, uint
     }
 
     if ((info & SWD_SEQUENCE_DIN) != 0) {
-        dio_output_disable();
+        dir_lo(dio);
         while (remaining != 0) {
             uint32_t value = 0;
             uint32_t bits = 8;
             for (; bits != 0 && remaining != 0; bits--, remaining--) {
-                uint32_t bit;
-                read_bit(bit);
                 value >>= 1;
-                value |= bit << 7;
+                value |= read_bit(clk, dio, units) << 7;
             }
             value >>= bits;
             *swdi++ = static_cast<uint8_t>(value);
         }
-        dio_output_enable();
-        dio_write(1);
+        dir_hi(dio);
+        wire_hi(dio);
     } else {
-        dio_output_enable();
+        dir_hi(dio);
         while (remaining != 0) {
             uint32_t value = *swdo++;
             uint32_t bits = 8;
             for (; bits != 0 && remaining != 0; bits--, remaining--) {
-                write_bit(value & 1u);
+                write_bit(clk, dio, value, units);
                 value >>= 1;
             }
         }
     }
 }
 
-IRAM_ATTR uint8_t Esp32Probe::swd_transfer(uint32_t request, uint32_t *data)
+IRAM_ATTR uint8_t swd_transfer_body(uint32_t clk, uint32_t dio, uint32_t units, uint32_t turnaround,
+                                    uint32_t idle_cycles, bool always_data_phase, uint32_t request,
+                                    uint32_t *data)
 {
     uint32_t ack;
     uint32_t bit;
@@ -212,35 +227,35 @@ IRAM_ATTR uint8_t Esp32Probe::swd_transfer(uint32_t request, uint32_t *data)
 
     // Packet request: start, APnDP, RnW, A2, A3, parity, stop, park.
     parity = 0;
-    write_bit(1);
+    write_bit(clk, dio, 1, units);
     bit = request >> 0;
-    write_bit(bit);
+    write_bit(clk, dio, bit, units);
     parity += bit;
     bit = request >> 1;
-    write_bit(bit);
+    write_bit(clk, dio, bit, units);
     parity += bit;
     bit = request >> 2;
-    write_bit(bit);
+    write_bit(clk, dio, bit, units);
     parity += bit;
     bit = request >> 3;
-    write_bit(bit);
+    write_bit(clk, dio, bit, units);
     parity += bit;
-    write_bit(parity);
-    write_bit(0);
-    write_bit(1);
+    write_bit(clk, dio, parity, units);
+    write_bit(clk, dio, 0, units);
+    write_bit(clk, dio, 1, units);
 
     // Turnaround.
-    dio_output_disable();
-    for (n = swd_config_.turnaround_cycles; n != 0; n--) {
-        clock_cycle();
+    dir_lo(dio);
+    for (n = turnaround; n != 0; n--) {
+        clk_cycle(clk, units);
     }
 
     // Acknowledge.
-    read_bit(bit);
+    bit = read_bit(clk, dio, units);
     ack = bit;
-    read_bit(bit);
+    bit = read_bit(clk, dio, units);
     ack |= bit << 1;
-    read_bit(bit);
+    bit = read_bit(clk, dio, units);
     ack |= bit << 2;
 
     if (ack == DAP_TRANSFER_OK) {
@@ -248,76 +263,95 @@ IRAM_ATTR uint8_t Esp32Probe::swd_transfer(uint32_t request, uint32_t *data)
             value = 0;
             parity = 0;
             for (n = 32; n != 0; n--) {
-                read_bit(bit);
+                bit = read_bit(clk, dio, units);
                 parity += bit;
                 value >>= 1;
                 value |= bit << 31;
             }
-            read_bit(bit);
+            bit = read_bit(clk, dio, units);
             if (((parity ^ bit) & 1u) != 0) {
                 ack = DAP_TRANSFER_ERROR;
             }
             if (data != nullptr) {
                 *data = value;
             }
-            for (n = swd_config_.turnaround_cycles; n != 0; n--) {
-                clock_cycle();
+            for (n = turnaround; n != 0; n--) {
+                clk_cycle(clk, units);
             }
-            dio_output_enable();
+            dir_hi(dio);
         } else {
-            for (n = swd_config_.turnaround_cycles; n != 0; n--) {
-                clock_cycle();
+            for (n = turnaround; n != 0; n--) {
+                clk_cycle(clk, units);
             }
-            dio_output_enable();
+            dir_hi(dio);
             value = (data != nullptr) ? *data : 0;
             parity = 0;
             for (n = 32; n != 0; n--) {
-                write_bit(value & 1u);
+                write_bit(clk, dio, value, units);
                 parity += value;
                 value >>= 1;
             }
-            write_bit(parity);
+            write_bit(clk, dio, parity, units);
         }
 
         // Idle cycles.
-        n = swd_config_.idle_cycles;
+        n = idle_cycles;
         if (n != 0) {
-            dio_write(0);
+            wire_lo(dio);
             for (; n != 0; n--) {
-                clock_cycle();
+                clk_cycle(clk, units);
             }
         }
-        dio_write(1);
+        wire_hi(dio);
         return static_cast<uint8_t>(ack);
     }
 
     if (ack == DAP_TRANSFER_WAIT || ack == DAP_TRANSFER_FAULT) {
-        if (swd_config_.always_data_phase && ((request & DAP_TRANSFER_RnW) != 0)) {
+        if (always_data_phase && ((request & DAP_TRANSFER_RnW) != 0)) {
             for (n = 33; n != 0; n--) {
-                clock_cycle();
+                clk_cycle(clk, units);
             }
         }
-        for (n = swd_config_.turnaround_cycles; n != 0; n--) {
-            clock_cycle();
+        for (n = turnaround; n != 0; n--) {
+            clk_cycle(clk, units);
         }
-        dio_output_enable();
-        if (swd_config_.always_data_phase && ((request & DAP_TRANSFER_RnW) == 0)) {
-            dio_write(0);
+        dir_hi(dio);
+        if (always_data_phase && ((request & DAP_TRANSFER_RnW) == 0)) {
+            wire_lo(dio);
             for (n = 33; n != 0; n--) {
-                clock_cycle();
+                clk_cycle(clk, units);
             }
         }
-        dio_write(1);
+        wire_hi(dio);
         return static_cast<uint8_t>(ack);
     }
 
     // Protocol error: back off the possible data phase.
-    for (n = swd_config_.turnaround_cycles + 33u; n != 0; n--) {
-        clock_cycle();
+    for (n = turnaround + 33u; n != 0; n--) {
+        clk_cycle(clk, units);
     }
-    dio_output_enable();
-    dio_write(1);
+    dir_hi(dio);
+    wire_hi(dio);
     return static_cast<uint8_t>(ack);
+}
+
+} // namespace
+
+IRAM_ATTR void Esp32Probe::swj_sequence(uint32_t count, const uint8_t *data)
+{
+    swj_sequence_body(swclk_mask_, swdio_mask_, delay_units_, count, data);
+}
+
+IRAM_ATTR void Esp32Probe::swd_sequence(uint32_t info, const uint8_t *swdo, uint8_t *swdi)
+{
+    swd_sequence_body(swclk_mask_, swdio_mask_, delay_units_, info, swdo, swdi);
+}
+
+IRAM_ATTR uint8_t Esp32Probe::swd_transfer(uint32_t request, uint32_t *data)
+{
+    return swd_transfer_body(swclk_mask_, swdio_mask_, delay_units_,
+                             swd_config_.turnaround_cycles, swd_config_.idle_cycles,
+                             swd_config_.always_data_phase, request, data);
 }
 
 void Esp32Probe::set_pins(uint8_t value, uint8_t select)

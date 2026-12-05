@@ -165,8 +165,8 @@ uint32_t Dap::write_abort(const uint8_t *req, uint8_t *resp)
 
 uint32_t Dap::delay(const uint8_t *req, uint8_t *resp)
 {
-    uint32_t ms = static_cast<uint32_t>(req[0]) | (static_cast<uint32_t>(req[1]) << 8);
-    probe_.delay_us(ms * 1000u);
+    uint32_t us = static_cast<uint32_t>(req[0]) | (static_cast<uint32_t>(req[1]) << 8);
+    probe_.delay_us(us);
     resp[0] = DAP_OK;
     return 1;
 }

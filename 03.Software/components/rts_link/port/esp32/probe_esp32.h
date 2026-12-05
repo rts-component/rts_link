@@ -37,24 +37,27 @@ public:
     uint32_t timestamp_clock() const override;
 
 private:
-    void clock_cycle();
-    void write_bit(uint32_t bit);
-    void read_bit(uint32_t &bit);
-    void bit_delay();
+    // GPIO helpers for the cold paths (init / set_pins / read_pins). The hot
+    // bit-bang loops have their own copies inside probe_esp32.cpp.
+    __attribute__((always_inline)) inline static void gpio_out_hi(uint32_t mask) { GPIO.out_w1ts = mask; }
+    __attribute__((always_inline)) inline static void gpio_out_lo(uint32_t mask) { GPIO.out_w1tc = mask; }
+    __attribute__((always_inline)) inline static void gpio_dir_hi(uint32_t mask) { GPIO.enable_w1ts = mask; }
+    __attribute__((always_inline)) inline static void gpio_dir_lo(uint32_t mask) { GPIO.enable_w1tc = mask; }
+    __attribute__((always_inline)) inline static uint32_t gpio_in() { return GPIO.in; }
 
-    inline void clk_low() { GPIO.out_w1tc = swclk_mask_; }
-    inline void clk_high() { GPIO.out_w1ts = swclk_mask_; }
+    inline void clk_low() { gpio_out_lo(swclk_mask_); }
+    inline void clk_high() { gpio_out_hi(swclk_mask_); }
     inline void dio_write(uint32_t bit)
     {
         if (bit & 1u) {
-            GPIO.out_w1ts = swdio_mask_;
+            gpio_out_hi(swdio_mask_);
         } else {
-            GPIO.out_w1tc = swdio_mask_;
+            gpio_out_lo(swdio_mask_);
         }
     }
-    inline uint32_t dio_read() const { return (GPIO.in & swdio_mask_) ? 1u : 0u; }
-    inline void dio_output_enable() { GPIO.enable_w1ts = swdio_mask_; }
-    inline void dio_output_disable() { GPIO.enable_w1tc = swdio_mask_; }
+    inline uint32_t dio_read() const { return (gpio_in() & swdio_mask_) ? 1u : 0u; }
+    inline void dio_output_enable() { gpio_dir_hi(swdio_mask_); }
+    inline void dio_output_disable() { gpio_dir_lo(swdio_mask_); }
     inline void nrst_write(uint32_t level)
     {
         if (nrst_mask_ == 0) {
@@ -75,7 +78,6 @@ private:
     SwdConfig swd_config_;
     uint32_t delay_units_ = 1;
     uint32_t clock_hz_ = 0;
-    bool fast_clock_ = true;
     bool initialized_ = false;
 };
 
