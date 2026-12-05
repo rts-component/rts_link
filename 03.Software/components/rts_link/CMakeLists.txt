@@ -1,6 +1,5 @@
 idf_component_register(
     SRCS
-        "main.cpp"
         "src/dap.cpp"
         "port/esp32/probe_esp32.cpp"
         "port/esp32/probe_esp32_dedic.cpp"
@@ -12,15 +11,19 @@ idf_component_register(
         "port/esp32"
     REQUIRES
         "cherry-embedded__cherryusb"
+        # probe_esp32_dedic.h includes driver/dedic_gpio.h, and the probe
+        # headers are part of this component's public interface.
+        esp_driver_gpio
     PRIV_REQUIRES
         efuse
-        esp_driver_gpio
         esp_hw_support
         esp_timer
         python
 )
 
-target_compile_definitions(${COMPONENT_LIB} PRIVATE
+# PUBLIC: the application entry point (main/main.cpp) picks the probe
+# implementation and the USB strings from the same Kconfig values.
+target_compile_definitions(${COMPONENT_LIB} PUBLIC
     DAP_SWCLK_PIN=${CONFIG_RTS_LINK_SWCLK_GPIO}
     DAP_SWDIO_PIN=${CONFIG_RTS_LINK_SWDIO_GPIO}
     DAP_NRST_PIN=${CONFIG_RTS_LINK_NRST_GPIO}

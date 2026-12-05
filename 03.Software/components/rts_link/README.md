@@ -32,8 +32,11 @@ probe  硬件层  SWCLK/SWDIO 电平与采样、复位、延时、UART、时间�
 ## 目录结构
 
 ```text
+main/                     IDF 应用组件，只做组装
+└── main.cpp              ESP32 应用入口（app_main）
+main_ref/                 旧的应用，仅供参考、不参与编译（后续删除）
+
 components/rts_link/
-├── main.cpp              ESP32 应用入口（app_main）
 ├── src/                  可移植核心
 │   ├── dap.cpp           CMSIS-DAP 命令引擎
 │   ├── dap.h
