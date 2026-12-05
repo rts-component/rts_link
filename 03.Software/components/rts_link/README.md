@@ -49,7 +49,7 @@ components/rts_link/
     ├── cdc_console_hooks.c CDC 的 LINE_CODING / DTR 类请求（必须用 C 编译）
     └── pika_shell.*        PikaPython 平台层 + REPL 任务
 
-components/pikascript/
+components/python/
 ├── CMakeLists.txt        本工程的薄包装（不动上游文件）
 ├── pika_config.h         PikaPython 配置
 └── pikapython/           上游 v1.14.0 原样保留，不手工修改
@@ -116,7 +116,7 @@ CDC 的数据面在 `usb_cherryusb.cpp`（中断里收包进 StreamBuffer，发�
 
 ### 升级 PikaPython
 
-`components/pikascript/pikapython/` 下的上游文件不手工修改，升级只需三步：
+`components/python/pikapython/` 下的上游文件不手工修改，升级只需三步：
 
 1. 改 `pikapython/requestment.txt` 里的版本号（例如 `pikascript-core==v1.15.0`）；
 2. 用 PikaPython 发行包里 `bsp/esp32/components/PikaPython/` 的 `pikaPackage.exe`（连同同目录的 `rust-msc-latest-win10.exe`）在该目录执行一次，它会重写 `pikascript-core/`、`pikascript-api/`、`pikascript-lib/`；
