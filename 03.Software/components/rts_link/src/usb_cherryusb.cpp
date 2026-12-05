@@ -190,6 +190,42 @@ inline uint16_t next_index(uint16_t index)
     return (index == DAP_PACKET_COUNT) ? 0 : index;
 }
 
+// Requests received but not yet answered. This also bounds the queued
+// responses to DAP_PACKET_COUNT, the pipeline depth a CMSIS-DAP host expects.
+inline uint16_t outstanding_requests()
+{
+    return static_cast<uint16_t>(g_request_count_in - g_response_count_out);
+}
+
+// Arm the next OUT read when the pipeline has room. Without this backpressure
+// the host can outrun the IN endpoint and overwrite unread responses.
+void arm_out_read(bool read_completed)
+{
+    if (read_completed) {
+        g_request_idle = true;
+    }
+    if (g_request_idle && (outstanding_requests() < DAP_PACKET_COUNT)) {
+        g_request_idle = false;
+        usbd_ep_start_read(0, kDapOutEp, g_request[g_request_index_in], DAP_PACKET_SIZE);
+    }
+}
+
+void start_next_response()
+{
+    if (!g_response_idle || (g_response_count_in == g_response_count_out)) {
+        return;
+    }
+
+    const uint16_t index = g_response_index_out;
+    const uint16_t size = g_response_size[index];
+    // Advance the bookkeeping first: the transfer can complete before the
+    // call returns.
+    g_response_index_out = next_index(g_response_index_out);
+    g_response_count_out = static_cast<uint16_t>(g_response_count_out + 1);
+    g_response_idle = false;
+    usbd_ep_start_write(0, kDapInEp, g_response[index], size);
+}
+
 void queue_reset()
 {
     g_request_index_in = 0;
@@ -209,10 +245,16 @@ void dap_out_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
 {
     (void)busid;
     (void)ep;
-    (void)nbytes;
+
+    if (nbytes == 0) {
+        // Zero-length packet terminates an exact multiple of the endpoint size.
+        // It is not a command and must not produce a response.
+        arm_out_read(true);
+        return;
+    }
 
     if (g_request[g_request_index_in][0] == ID_DAP_TransferAbort) {
-        // Handled out of band, never queued.
+        // Handled out of band, never queued and never answered.
         if (g_dap != nullptr) {
             g_dap->request_abort();
         }
@@ -221,11 +263,7 @@ void dap_out_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
         g_request_count_in = static_cast<uint16_t>(g_request_count_in + 1);
     }
 
-    if ((uint16_t)(g_request_count_in - g_request_count_out) != DAP_PACKET_COUNT) {
-        usbd_ep_start_read(0, kDapOutEp, g_request[g_request_index_in], DAP_PACKET_SIZE);
-    } else {
-        g_request_idle = true;
-    }
+    arm_out_read(true);
 
     BaseType_t woken = pdFALSE;
     xSemaphoreGiveFromISR(g_request_sem, &woken);
@@ -238,14 +276,12 @@ void dap_in_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
     (void)ep;
     (void)nbytes;
 
-    if (g_response_count_in != g_response_count_out) {
-        usbd_ep_start_write(0, kDapInEp, g_response[g_response_index_out],
-                            g_response_size[g_response_index_out]);
-        g_response_index_out = next_index(g_response_index_out);
-        g_response_count_out = static_cast<uint16_t>(g_response_count_out + 1);
-    } else {
-        g_response_idle = true;
-    }
+    // The previous response is out; send the next one if there is any.
+    g_response_idle = true;
+    start_next_response();
+
+    // A response slot may have been freed, allow one more request.
+    arm_out_read(false);
 }
 
 void usb_event_callback(uint8_t busid, uint8_t event)
@@ -258,8 +294,7 @@ void usb_event_callback(uint8_t busid, uint8_t event)
         break;
     case USBD_EVENT_CONFIGURED:
         queue_reset();
-        g_request_idle = false;
-        usbd_ep_start_read(0, kDapOutEp, g_request[0], DAP_PACKET_SIZE);
+        arm_out_read(false);
         break;
     default:
         break;
@@ -334,25 +369,11 @@ void UsbCherryUsb::poll()
         g_request_index_out = next_index(g_request_index_out);
         g_request_count_out = static_cast<uint16_t>(g_request_count_out + 1);
 
-        if (g_request_idle) {
-            if ((uint16_t)(g_request_count_in - g_request_count_out) != DAP_PACKET_COUNT) {
-                g_request_idle = false;
-                usbd_ep_start_read(0, kDapOutEp, g_request[g_request_index_in],
-                                   DAP_PACKET_SIZE);
-            }
-        }
-
         g_response_index_in = next_index(g_response_index_in);
         g_response_count_in = static_cast<uint16_t>(g_response_count_in + 1);
-
-        if (g_response_idle && (g_response_count_in != g_response_count_out)) {
-            g_response_idle = false;
-            usbd_ep_start_write(0, kDapInEp, g_response[g_response_index_out],
-                                g_response_size[g_response_index_out]);
-            g_response_index_out = next_index(g_response_index_out);
-            g_response_count_out = static_cast<uint16_t>(g_response_count_out + 1);
-        }
     }
+
+    start_next_response();
 }
 
 } // namespace rtslink

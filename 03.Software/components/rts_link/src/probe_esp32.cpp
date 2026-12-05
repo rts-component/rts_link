@@ -11,14 +11,15 @@
 namespace rtslink {
 namespace {
 
-constexpr const char *kTag = "rts_probe";
+constexpr const char *kTag = "probe";
 
-// GPIO write/read overhead expressed in CPU cycles, used to derive the
-// bit-bang delay from the requested SWCLK frequency.
-constexpr uint32_t kIoPortWriteCycles = 2;
-// Rough number of CPU cycles per iteration of the slow delay loop.
-constexpr uint32_t kDelaySlowCycles = 3;
-constexpr uint32_t kNopCycles = 1;
+// Measured on the ESP32-S3 bit-bang loop: each half period costs a fixed
+// overhead (GPIO writes, loop setup) plus a number of delay-loop iterations.
+// Calibrating against these instead of the raw cycle count matters because the
+// loop body costs more than one cycle per iteration; using the naive division
+// makes the real SWCLK about half of the requested frequency.
+constexpr uint32_t kHalfPeriodOverheadCycles = 17;
+constexpr uint32_t kLoopCyclesX10 = 26;
 
 } // namespace
 
@@ -82,23 +83,22 @@ void Esp32Probe::set_clock(uint32_t hz)
 {
     clock_hz_ = hz;
 
-    const uint32_t half_period = static_cast<uint32_t>(esp_clk_cpu_freq()) / 2u;
-    const uint32_t max_clock = half_period / (kIoPortWriteCycles + kNopCycles);
+    const uint32_t half_period =
+        (hz == 0) ? 0 : static_cast<uint32_t>(esp_clk_cpu_freq()) / (2u * hz);
 
-    if (hz == 0 || hz >= max_clock) {
+    if (half_period <= kHalfPeriodOverheadCycles + (kLoopCyclesX10 / 10u)) {
+        // Faster than the bit-bang loop can sustain: run flat out.
         fast_clock_ = true;
         delay_units_ = 1;
         return;
     }
 
-    uint32_t delay = (half_period + hz - 1u) / hz;
-    if (delay > kIoPortWriteCycles) {
-        delay -= kIoPortWriteCycles;
-        delay = (delay + (kDelaySlowCycles - 1u)) / kDelaySlowCycles;
-    } else {
-        delay = 1;
+    const uint32_t budget = half_period - kHalfPeriodOverheadCycles;
+    uint32_t units = ((budget * 10u) + (kLoopCyclesX10 / 2u)) / kLoopCyclesX10;
+    if (units == 0) {
+        units = 1;
     }
-    delay_units_ = delay != 0 ? delay : 1;
+    delay_units_ = units;
     fast_clock_ = false;
 }
 

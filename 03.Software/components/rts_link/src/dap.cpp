@@ -38,6 +38,28 @@ inline uint8_t string_info(const char *str, uint8_t *out)
     return static_cast<uint8_t>(length);
 }
 
+// True when the first `count` bits of `data` (LSB first) are all set.
+inline bool all_bits_set(uint32_t count, const uint8_t *data)
+{
+    while (count >= 8) {
+        if (*data++ != 0xFF) {
+            return false;
+        }
+        count -= 8;
+    }
+    if (count != 0) {
+        const uint8_t mask = static_cast<uint8_t>((1u << count) - 1u);
+        if ((*data & mask) != mask) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Line reset is >= 50 SWCLK cycles with SWDIO high.
+constexpr uint32_t kLineResetMinBits = 50;
+constexpr uint32_t kIdleCyclesAfterReset = 2;
+
 } // namespace
 
 Dap::Dap(Probe &probe, const DapInfo &info)
@@ -205,7 +227,17 @@ uint32_t Dap::swj_sequence(const uint8_t *req, uint8_t *resp)
     if (count == 0) {
         count = 256;
     }
-    probe_.swj_sequence(count, req + 1);
+    const uint8_t *data = req + 1;
+    probe_.swj_sequence(count, data);
+
+    // Some targets (e.g. PY32F0) only answer after at least two idle clocks
+    // with SWDIO low following a line reset. Not every host sends them, so the
+    // probe adds them here; extra idle cycles are harmless for other targets.
+    if (count >= kLineResetMinBits && all_bits_set(count, data)) {
+        const uint8_t idle = 0x00;
+        probe_.swj_sequence(kIdleCyclesAfterReset, &idle);
+    }
+
     resp[0] = DAP_OK;
     const uint32_t request_length = ((count + 7u) >> 3) + 1u;
     return (request_length << 16) | 1u;
@@ -245,6 +277,10 @@ uint32_t Dap::swd_sequence(const uint8_t *req, uint8_t *resp)
             out += bytes;
             response_count += bytes;
         } else {
+            if (bits >= kLineResetMinBits && all_bits_set(bits, req)) {
+                const uint8_t idle = 0x00;
+                probe_.swj_sequence(kIdleCyclesAfterReset, &idle);
+            }
             req += bytes;
             request_count += bytes + 1;
         }
@@ -274,11 +310,37 @@ uint8_t Dap::swd_transfer(uint32_t request, uint32_t *data)
 
 uint8_t Dap::swd_transfer_retry(uint32_t request, uint32_t *data)
 {
-    uint32_t retry = retry_count_;
-    uint8_t ack;
-    do {
+    // A target that stalls its AHB bus (for example while the flash controller
+    // erases a sector) answers WAIT for the whole operation, which can take far
+    // longer than any sane retry count. Keep retrying until both the configured
+    // retry count and a wall-clock budget are exhausted, otherwise debuggers
+    // treat the transfer as a hard failure mid erase/program.
+    constexpr uint32_t kWaitBudgetUs = 1000000;
+
+    uint8_t ack = swd_transfer(request, data);
+    if (ack != DAP_TRANSFER_WAIT) {
+        return ack;
+    }
+
+    // Probe timestamps are free running and wrap, so measure the elapsed time
+    // with unsigned arithmetic.
+    const uint32_t budget = static_cast<uint32_t>(
+        (static_cast<uint64_t>(kWaitBudgetUs) * probe_.timestamp_clock()) / 1000000u);
+    const uint32_t start = probe_.timestamp();
+    uint32_t retries = retry_count_;
+
+    for (;;) {
         ack = swd_transfer(request, data);
-    } while ((ack == DAP_TRANSFER_WAIT) && retry-- && !abort_);
+        if (ack != DAP_TRANSFER_WAIT || abort_) {
+            break;
+        }
+        if (retries != 0) {
+            retries--;
+        } else if (static_cast<uint32_t>(probe_.timestamp() - start) >= budget) {
+            break;
+        }
+    }
+
     return ack;
 }
 
