@@ -7,6 +7,7 @@
 // calling pika_shell_start() is what guarantees this object gets linked.
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 #include "esp_log.h"
@@ -44,6 +45,31 @@ constexpr BaseType_t kCore = 1;
 char s_greeting[] =
     "rts-link console: PikaPython REPL, type help() for help\r\n";
 
+// `version()` — PikaPython has no script-visible accessor for its own version,
+// and the binding table that would declare one is generated, so the command is
+// registered on the root object at start-up instead.
+char g_version_number[16];
+char g_version_line[80];
+
+void console_version(PikaObj *self, Args *args)
+{
+    (void)self;
+    pika_platform_printf(g_version_line);
+    method_returnStr(args, g_version_number);
+}
+
+void register_console_commands(PikaObj *root)
+{
+    std::snprintf(g_version_number, sizeof(g_version_number), "%d.%d.%d",
+                  PIKA_VERSION_MAJOR, PIKA_VERSION_MINOR, PIKA_VERSION_MICRO);
+    std::snprintf(g_version_line, sizeof(g_version_line), "PikaPython v%s (%s)\r\n",
+                  g_version_number, PIKA_EDIT_TIME);
+
+    static char command[] = "version";
+    static char typelist[] = "";
+    class_defineMethod(root, command, typelist, console_version);
+}
+
 TaskHandle_t g_shell_task = nullptr;
 
 void console_flush()
@@ -67,6 +93,7 @@ void shell_task(void *)
              esp_get_free_heap_size());
 
     PikaObj *root = pikaPythonInit();
+    register_console_commands(root);
     pika_platform_printf(s_greeting);
 
     ESP_LOGI(kTag, "interpreter ready");

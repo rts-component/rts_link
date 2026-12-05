@@ -98,6 +98,7 @@ components/python/
 - 打开端口（DTR 有效）后才启动解释器，所以开机 banner 和 `>>>` 提示符不会丢。
 - REPL 跑在独立任务（core 1，优先级 2，16 KB 栈），`app_main` 里的 `g_usb.poll()` 完全不受影响：脚本里写 `while True: pass` 死循环时，pyOCD / Keil 仍然能正常下载调试（已实测）。
 - 编译开关：`menuconfig → RTS-Link → PikaPython REPL on a CDC-ACM serial port`（`CONFIG_RTS_LINK_CONSOLE_ENABLE`，默认开）。关掉后 USB 描述符里不再有 CDC 接口，也不再链接解释器。
+- 控制台内置 `version()`：打印 `PikaPython v1.14.0 (2026/07/18 17:18:19)` 并返回 `'1.14.0'`；`help('modules')` 列出已编译进固件的模块。这两个命令里，`version()` 是启动时用 `class_defineMethod()` 挂到根对象上的（PikaPython 没有脚本可见的版本接口，生成出来的绑定表也不能改）。
 
 ### 平台层
 
