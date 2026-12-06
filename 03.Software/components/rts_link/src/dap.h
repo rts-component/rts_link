@@ -9,9 +9,9 @@
 namespace rtslink {
 
 struct DapInfo {
-    const char *vendor = "";
-    const char *product = "";
-    const char *serial = "";
+    const char *vendor = DAP_MANUFACTURER_NAME;
+    const char *product = DAP_PRODUCT_NAME;
+    const char *serial = "000000000000";
     const char *version = DAP_VERSION;
 };
 
@@ -21,6 +21,8 @@ public:
     explicit Dap(Probe &probe, const DapInfo &info = DapInfo());
 
     void setup();
+
+    const DapInfo &info() const { return info_; }
 
     // Process one CMSIS-DAP command.
     // Returns (request length << 16) | response length.

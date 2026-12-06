@@ -33,8 +33,8 @@ rtslink::Esp32Probe g_probe;
 constexpr const char *kSwdImpl = "gpio-bitbang";
 #endif
 
-rtslink::Dap g_dap(g_probe, rtslink::DapInfo{"rts-link", DAP_PRODUCT_NAME, g_serial, DAP_VERSION});
-rtslink::UsbCherryUsb g_usb(g_dap, "rts-link", DAP_PRODUCT_NAME, g_serial);
+rtslink::Dap g_dap(g_probe);
+rtslink::UsbCherryUsb g_usb(g_dap);
 
 } // namespace
 

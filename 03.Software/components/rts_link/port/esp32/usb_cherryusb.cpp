@@ -107,7 +107,7 @@ static const uint8_t kDeviceQualifierDescriptor[] = {
 
 char kLangIdDescriptor[] = {0x09, 0x04};
 
-const char *g_manufacturer = "RTS";
+const char *g_manufacturer = DAP_MANUFACTURER_NAME;
 const char *g_product = DAP_PRODUCT_NAME;
 const char *g_serial = "000000000000";
 
@@ -466,18 +466,19 @@ extern "C" int cdc_console_write(const uint8_t *buf, size_t len, uint32_t timeou
     return result;
 }
 
-UsbCherryUsb::UsbCherryUsb(Dap &dap, const char *manufacturer, const char *product,
-                           const char *serial)
-    : dap_(dap), manufacturer_(manufacturer), product_(product), serial_(serial)
+UsbCherryUsb::UsbCherryUsb(Dap &dap)
+    : dap_(dap)
 {
 }
 
 bool UsbCherryUsb::init()
 {
+    const DapInfo &info = dap_.info();
+
     g_dap = &dap_;
-    g_manufacturer = manufacturer_ != nullptr ? manufacturer_ : "RTS";
-    g_product = product_ != nullptr ? product_ : DAP_PRODUCT_NAME;
-    g_serial = serial_ != nullptr ? serial_ : "";
+    g_manufacturer = info.vendor != nullptr ? info.vendor : DAP_MANUFACTURER_NAME;
+    g_product = info.product != nullptr ? info.product : DAP_PRODUCT_NAME;
+    g_serial = info.serial != nullptr ? info.serial : "";
 
     if (g_request_sem == nullptr) {
         g_request_sem = xSemaphoreCreateBinary();

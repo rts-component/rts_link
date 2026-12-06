@@ -10,14 +10,14 @@
 
 set(pika_root "${CMAKE_CURRENT_LIST_DIR}/pikapython")
 
-file(GLOB_RECURSE pikascript_sources
+file(GLOB_RECURSE pikapython_sources
     "${pika_root}/pikascript-core/*.c"
     "${pika_root}/pikascript-api/*.c"
     "${pika_root}/pikascript-lib/*.c"
 )
 
 idf_component_register(
-    SRCS ${pikascript_sources}
+    SRCS ${pikapython_sources}
     INCLUDE_DIRS
         "."
         "${pika_root}/pikascript-core"

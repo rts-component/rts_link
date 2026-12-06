@@ -47,6 +47,10 @@ menu "RTS-Link"
         string "USB product string"
         default "CMSIS-DAP"
 
+    config RTS_LINK_MANUFACTURER_NAME
+        string "USB manufacturer string"
+        default "rts-link"
+
     config RTS_LINK_CONSOLE_ENABLE
         bool "PikaPython REPL on a CDC-ACM serial port"
         default y

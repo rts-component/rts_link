@@ -35,4 +35,8 @@ namespace rtslink {
 #define DAP_PRODUCT_NAME "CMSIS-DAP"
 #endif
 
+#ifndef DAP_MANUFACTURER_NAME
+#define DAP_MANUFACTURER_NAME "rts-link"
+#endif
+
 } // namespace rtslink
