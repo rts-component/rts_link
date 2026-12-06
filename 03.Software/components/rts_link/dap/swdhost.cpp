@@ -35,6 +35,20 @@ inline uint32_t le32(const uint8_t *p)
            (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
 }
 
+// A MEM-AP increments only TAR bits [9:2], so a burst that reaches the end of
+// its 1 KiB window wraps back to the window start instead of moving on. Such a
+// burst has to be restarted at every boundary, otherwise the words beyond it
+// silently overwrite the words at the front of the block.
+constexpr uint32_t kApWindowSize = 0x400u;
+
+inline size_t words_to_window_end(uint32_t address, size_t size)
+{
+    const uint32_t to_boundary =
+        (kApWindowSize - (address & (kApWindowSize - 1u))) / 4u;
+    const uint32_t available = static_cast<uint32_t>(size / 4u);
+    return (to_boundary < available) ? to_boundary : available;
+}
+
 inline uint32_t ap_request(uint8_t address, bool read)
 {
     return DAP_TRANSFER_APnDP | static_cast<uint32_t>(address & 0x0Cu) |
@@ -327,6 +341,21 @@ HostStatus SwdHost::resume()
     return write_memory32(cm::kDhcsrAddress, cm::kDhcsrRunRequest);
 }
 
+HostStatus SwdHost::halt_masked()
+{
+    const HostStatus status =
+        write_memory32(cm::kDhcsrAddress, cm::kDhcsrHaltRequestMasked);
+    if (status != HostStatus::Ok) {
+        return status;
+    }
+    return wait_halted(kDefaultHaltTimeoutMs);
+}
+
+HostStatus SwdHost::resume_masked()
+{
+    return write_memory32(cm::kDhcsrAddress, cm::kDhcsrRunRequestMasked);
+}
+
 HostStatus SwdHost::reset(bool pulse_reset_pin)
 {
     if (pulse_reset_pin) {
@@ -412,29 +441,32 @@ HostStatus SwdHost::read_memory(uint32_t address, uint8_t *data, size_t size)
     }
 
     if (size >= 4) {
-        HostStatus status = prepare_word_access(address);
-        if (status != HostStatus::Ok) {
-            return status;
-        }
-
         while (size >= 4) {
-            uint32_t discarded = 0;
-            const uint8_t ack = transfer_retry(ap_request(cm::kApDrw, true), &discarded);
-            if (ack != DAP_TRANSFER_OK) {
-                return to_status(ack);
-            }
-            uint32_t value = 0;
-            status = read_dp(DP_RDBUFF, value);
+            const size_t words = words_to_window_end(address, size);
+            const HostStatus status = prepare_word_access(address);
             if (status != HostStatus::Ok) {
                 return status;
             }
-            data[0] = static_cast<uint8_t>(value);
-            data[1] = static_cast<uint8_t>(value >> 8);
-            data[2] = static_cast<uint8_t>(value >> 16);
-            data[3] = static_cast<uint8_t>(value >> 24);
-            data += 4;
-            address += 4;
-            size -= 4;
+
+            for (size_t i = 0; i < words; ++i) {
+                uint32_t discarded = 0;
+                const uint8_t ack = transfer_retry(ap_request(cm::kApDrw, true), &discarded);
+                if (ack != DAP_TRANSFER_OK) {
+                    return to_status(ack);
+                }
+                uint32_t value = 0;
+                const HostStatus read = read_dp(DP_RDBUFF, value);
+                if (read != HostStatus::Ok) {
+                    return read;
+                }
+                data[0] = static_cast<uint8_t>(value);
+                data[1] = static_cast<uint8_t>(value >> 8);
+                data[2] = static_cast<uint8_t>(value >> 16);
+                data[3] = static_cast<uint8_t>(value >> 24);
+                data += 4;
+                address += 4;
+                size -= 4;
+            }
         }
     }
 
@@ -480,27 +512,30 @@ HostStatus SwdHost::write_memory(uint32_t address, const uint8_t *data, size_t s
     }
 
     if (size >= 4) {
-        HostStatus status = prepare_word_access(address);
-        if (status != HostStatus::Ok) {
-            return status;
-        }
-
         while (size >= 4) {
-            uint32_t value = le32(data);
-            const uint8_t ack = transfer_retry(ap_request(cm::kApDrw, false), &value);
-            if (ack != DAP_TRANSFER_OK) {
-                return to_status(ack);
+            const size_t words = words_to_window_end(address, size);
+            const HostStatus status = prepare_word_access(address);
+            if (status != HostStatus::Ok) {
+                return status;
             }
-            data += 4;
-            address += 4;
-            size -= 4;
-        }
 
-        // Retire the last posted write; a fault would be reported here.
-        uint32_t discarded = 0;
-        status = read_dp(DP_RDBUFF, discarded);
-        if (status != HostStatus::Ok) {
-            return status;
+            for (size_t i = 0; i < words; ++i) {
+                uint32_t value = le32(data);
+                const uint8_t ack = transfer_retry(ap_request(cm::kApDrw, false), &value);
+                if (ack != DAP_TRANSFER_OK) {
+                    return to_status(ack);
+                }
+                data += 4;
+                address += 4;
+                size -= 4;
+            }
+
+            // Retire the posted writes; a fault would be reported here.
+            uint32_t discarded = 0;
+            const HostStatus retired = read_dp(DP_RDBUFF, discarded);
+            if (retired != HostStatus::Ok) {
+                return retired;
+            }
         }
     }
 

@@ -100,12 +100,43 @@ void test_hw_ram_words()
     TEST_ASSERT_EQUAL_HEX32(words[1], read_words[1]);
 }
 
+// First memory access right after halt, both ways of writing it: the algorithm
+// upload is the first thing the flasher does, and a lost first word there hangs
+// the algorithm.
+void test_hw_ram_first_access()
+{
+    uint32_t value = 0;
+
+    // Single word through CSW/TAR/DRW.
+    TEST_ASSERT_HOST_STATUS(rtslink::HostStatus::Ok,
+                            g_host->write_memory32(kRamBase, 0xE00ABE00u));
+    TEST_ASSERT_HOST_STATUS(rtslink::HostStatus::Ok,
+                            g_host->read_memory32(kRamBase, value));
+    TEST_ASSERT_EQUAL_HEX32(0xE00ABE00u, value);
+
+    // Two words as a stream burst.
+    const uint32_t words[2] = {0x062D780Du, 0x24084068u};
+    uint32_t read_words[2] = {0, 0};
+    TEST_ASSERT_HOST_STATUS(
+        rtslink::HostStatus::Ok,
+        g_host->write_memory(kRamBase, reinterpret_cast<const uint8_t *>(words),
+                             sizeof(words)));
+    TEST_ASSERT_HOST_STATUS(
+        rtslink::HostStatus::Ok,
+        g_host->read_memory(kRamBase, reinterpret_cast<uint8_t *>(read_words),
+                            sizeof(read_words)));
+    TEST_ASSERT_EQUAL_HEX32(words[0], read_words[0]);
+    TEST_ASSERT_EQUAL_HEX32(words[1], read_words[1]);
+}
+
 void test_hw_ram_blob()
 {
     static uint8_t pattern[kBlobSize];
     static uint8_t echo[kBlobSize];
     for (size_t i = 0; i < kBlobSize; ++i) {
-        pattern[i] = static_cast<uint8_t>((i * 31u) + 7u);
+        // The extra term breaks the 256-byte period, so a burst that wraps at
+        // the 1 KiB auto-increment boundary cannot compare equal.
+        pattern[i] = static_cast<uint8_t>((i * 31u) + 7u + (i >> 4u));
     }
 
     const uint64_t write_start = now_us();
@@ -164,6 +195,7 @@ int run_hardware_suite(rtslink::Probe &probe)
     RUN_TEST(test_hw_connect);
     RUN_TEST(test_hw_cpuid);
     RUN_TEST(test_hw_halt);
+    RUN_TEST(test_hw_ram_first_access);
     RUN_TEST(test_hw_ram_words);
     RUN_TEST(test_hw_ram_blob);
     RUN_TEST(test_hw_core_registers);

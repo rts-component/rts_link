@@ -245,12 +245,12 @@ private:
                 if (is_read) {
                     read_value = read_target_word(tar_);
                     if (increment) {
-                        tar_ += 4;
+                        tar_ = increment_tar(tar_);
                     }
                 } else {
                     write_target_word(tar_, value);
                     if (increment) {
-                        tar_ += 4;
+                        tar_ = increment_tar(tar_);
                     }
                     ++ap_writes_;
                 }
@@ -271,6 +271,13 @@ private:
             rdbuff_ = read_value;
         }
         return ack;
+    }
+
+    // A MEM-AP auto-increments only TAR bits [9:2]: a burst that runs past the
+    // end of its 1 KiB window wraps back to the start of that window.
+    static uint32_t increment_tar(uint32_t tar)
+    {
+        return (tar & ~0x3FFu) | ((tar + 4u) & 0x3FFu);
     }
 
     // Everything the debug logic sees lives in "memory", like on a real Cortex-M,

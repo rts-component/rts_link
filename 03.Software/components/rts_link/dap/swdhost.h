@@ -103,12 +103,19 @@ public:
     // pulse_reset_pin: true uses the nRESET line, false asks for SYSRESETREQ.
     HostStatus reset(bool pulse_reset_pin);
 
+    // Same as halt()/resume() but with C_MASKINTS, for running a flash routine:
+    // a pending interrupt must not preempt it.
+    HostStatus halt_masked();
+    HostStatus resume_masked();
+
     HostStatus read_core_register(CoreReg reg, uint32_t &value);
     HostStatus write_core_register(CoreReg reg, uint32_t value);
 
     // --- target memory ----------------------------------------------------
     // The bulk calls stream through the MEM-AP with address auto increment, so
-    // they cost two SWD transfers per word regardless of the length.
+    // they cost two SWD transfers per word regardless of the length. TAR only
+    // increments inside a 1 KiB window, so a longer block is split at every
+    // boundary instead of wrapping around onto the words at its front.
     HostStatus read_memory32(uint32_t address, uint32_t &value);
     HostStatus write_memory32(uint32_t address, uint32_t value);
     HostStatus read_memory(uint32_t address, uint8_t *data, size_t size);

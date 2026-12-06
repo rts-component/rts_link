@@ -296,13 +296,15 @@ void test_bulk_read_matches_written_data()
 
 void test_blob_sized_write_matches()
 {
-    // 1032 bytes is the size of the flash algorithm blob: the case that caught
-    // dropped words on real hardware, kept covered off-target too.
+    // 1032 bytes is the size of the flash algorithm blob, the smallest block
+    // that runs past a 1 KiB auto-increment window.
     Fixture f;
     static uint8_t pattern[1032];
     static uint8_t echo[1032];
     for (size_t i = 0; i < sizeof(pattern); ++i) {
-        pattern[i] = static_cast<uint8_t>((i * 31u) + 7u);
+        // The extra term breaks the 256-byte period, so a wrapped burst cannot
+        // look like a correct one.
+        pattern[i] = static_cast<uint8_t>((i * 31u) + 7u + (i >> 4u));
     }
 
     TEST_ASSERT_HOST_STATUS(HostStatus::Ok,
@@ -310,6 +312,40 @@ void test_blob_sized_write_matches()
     TEST_ASSERT_HOST_STATUS(HostStatus::Ok,
                             f.host.read_memory(kRamBase, echo, sizeof(echo)));
     TEST_ASSERT_EQUAL_MEMORY(pattern, echo, sizeof(pattern));
+
+    // A wrap would leave the last words at the head of the block.
+    uint32_t head = 0;
+    uint32_t tail = 0;
+    uint32_t expect_head = 0;
+    uint32_t expect_tail = 0;
+    std::memcpy(&expect_head, pattern, sizeof(expect_head));
+    std::memcpy(&expect_tail, &pattern[sizeof(pattern) - 4u], sizeof(expect_tail));
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, f.host.read_memory32(kRamBase, head));
+    TEST_ASSERT_HOST_STATUS(
+        HostStatus::Ok,
+        f.host.read_memory32(kRamBase + sizeof(pattern) - 4u, tail));
+    TEST_ASSERT_EQUAL_HEX32(expect_head, head);
+    TEST_ASSERT_EQUAL_HEX32(expect_tail, tail);
+}
+
+void test_bulk_read_across_address_window()
+{
+    // The read side has the same boundary: TAR wraps back instead of moving on.
+    Fixture f;
+    const uint32_t base = kRamBase + 0x3F0u; // 16 bytes before the boundary
+    constexpr uint32_t kWords = 8;
+    for (uint32_t i = 0; i < kWords; ++i) {
+        f.target.set_word(base + (i * 4u), 0xA5A50000u + i);
+    }
+
+    uint8_t buffer[kWords * 4];
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok,
+                            f.host.read_memory(base, buffer, sizeof(buffer)));
+    for (uint32_t i = 0; i < kWords; ++i) {
+        uint32_t value = 0;
+        std::memcpy(&value, &buffer[i * 4u], sizeof(value));
+        TEST_ASSERT_EQUAL_HEX32(0xA5A50000u + i, value);
+    }
 }
 
 // --- transfer errors ------------------------------------------------------
@@ -418,6 +454,7 @@ int swdhost_run_fake_target_tests()
     RUN_TEST(test_unaligned_read);
     RUN_TEST(test_bulk_read_matches_written_data);
     RUN_TEST(test_blob_sized_write_matches);
+    RUN_TEST(test_bulk_read_across_address_window);
     RUN_TEST(test_wait_is_retried);
     RUN_TEST(test_wait_budget_expires);
     RUN_TEST(test_halt_waits_for_the_core);
