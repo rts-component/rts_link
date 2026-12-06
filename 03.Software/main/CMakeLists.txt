@@ -5,9 +5,28 @@ set(app_sources
     "pikapython/pika_support.c"
 )
 
+set(app_include_dirs)
+
 # The REPL is optional; the interpreter itself is not.
 if(CONFIG_RTS_LINK_CONSOLE_ENABLE)
     list(APPEND app_sources "pikapython/pika_shell_support.c")
+endif()
+
+# hosttest(): the SwdHost suites. The fake-target suite is shared with the PC
+# build under components/rts_link/test/swdhost, so it is compiled here with its
+# main() disabled.
+#
+# Note: component requirements are collected before sdkconfig is loaded, so
+# `unity` has to be listed unconditionally in PRIV_REQUIRES below; only the
+# sources can be gated on the Kconfig switch.
+if(CONFIG_RTS_LINK_SWDHOST_SELFTEST)
+    list(APPEND app_sources
+        "${CMAKE_CURRENT_LIST_DIR}/../components/rts_link/test/swdhost/test_swdhost_device.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/../components/rts_link/test/swdhost/test_swdhost.cpp"
+    )
+    list(APPEND app_include_dirs
+        "${CMAKE_CURRENT_LIST_DIR}/../components/rts_link/test/swdhost"
+    )
 endif()
 
 idf_component_register(
@@ -16,6 +35,7 @@ idf_component_register(
         "."
         "sdcard"
         "pikapython"
+        ${app_include_dirs}
     REQUIRES
         rts_link
     PRIV_REQUIRES
@@ -24,4 +44,9 @@ idf_component_register(
         esp_timer
         fatfs
         python
+        unity
 )
+
+if(CONFIG_RTS_LINK_SWDHOST_SELFTEST)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE SWDHOST_TEST_NO_MAIN=1)
+endif()

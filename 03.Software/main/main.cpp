@@ -1,4 +1,4 @@
-﻿
+
 
 #include <cstdio>
 
@@ -16,6 +16,10 @@
 
 #include "pika_fs_support.h"
 #include "pika_support.h"
+
+#if CONFIG_RTS_LINK_SWDHOST_SELFTEST
+#include "test_swdhost_device.h"
+#endif
 
 #if CONFIG_RTS_LINK_CONSOLE_ENABLE
 #include "pika_shell_support.h"
@@ -39,6 +43,16 @@ constexpr const char *kSwdImpl = "gpio-bitbang";
 
 rtslink::Dap g_dap(g_probe);
 rtslink::UsbCherryUsb g_usb(g_dap);
+
+// The interpreter root takes a single hook, so every module adds its commands
+// here.
+void register_board_commands(void *root)
+{
+    pika_fs_register_commands(root);
+#if CONFIG_RTS_LINK_SWDHOST_SELFTEST
+    swdhost_selftest_register_commands(root);
+#endif
+}
 
 } // namespace
 
@@ -78,7 +92,11 @@ extern "C" void app_main(void)
     // port also defines strong pika_platform_f* symbols, so hooking it in keeps
     // that object in the link.
     pika_support_init();
-    pika_support_set_root_hook(pika_fs_register_commands);
+    pika_support_set_root_hook(register_board_commands);
+
+#if CONFIG_RTS_LINK_SWDHOST_SELFTEST
+    swdhost_selftest_init(&g_probe);
+#endif
 
 #if CONFIG_RTS_LINK_CONSOLE_ENABLE
     // Own task: the REPL blocks on the console port and must never stall

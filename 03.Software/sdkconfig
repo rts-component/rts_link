@@ -907,6 +907,12 @@ CONFIG_PARTITION_TABLE_MD5=y
 # end of Partition Table
 
 #
+# rts_mz
+#
+CONFIG_RTS_LINK_SWDHOST_SELFTEST=y
+# end of rts_mz
+
+#
 # Compiler options
 #
 CONFIG_COMPILER_OPTIMIZATION_DEBUG=y

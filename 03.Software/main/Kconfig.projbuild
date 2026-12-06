@@ -1,0 +1,15 @@
+menu "rts_mz"
+
+    config RTS_LINK_SWDHOST_SELFTEST
+        bool "Build the SwdHost self test into the firmware"
+        default n
+        help
+            Adds hosttest() to the script console. It runs the fake-target suite
+            (the same code the PC unit tests use) and a hardware suite against the
+            target on the SWD pins: IDCODE, CPUID, halt handshake, RAM round trips
+            and core register access.
+
+            The hardware suite borrows target RAM and resets the target at the
+            end, so leave this off for production builds.
+
+endmenu

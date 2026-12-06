@@ -1,10 +1,10 @@
 idf_component_register(
     SRCS
         "dap/dap.cpp"
+        "dap/swdhost.cpp"
         "port/esp32/probe_esp32.cpp"
         "port/esp32/probe_esp32_dedic.cpp"
         "port/esp32/cdc_console_hooks.c"
-        "port/esp32/pika_shell.cpp"
         "port/esp32/usb_cherryusb.cpp"
     INCLUDE_DIRS
         "dap"
