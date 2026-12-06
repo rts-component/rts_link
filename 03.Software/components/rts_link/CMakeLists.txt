@@ -1,13 +1,14 @@
 idf_component_register(
     SRCS
-        "src/dap.cpp"
+        "dap/dap.cpp"
         "port/esp32/probe_esp32.cpp"
         "port/esp32/probe_esp32_dedic.cpp"
         "port/esp32/cdc_console_hooks.c"
         "port/esp32/pika_shell.cpp"
         "port/esp32/usb_cherryusb.cpp"
     INCLUDE_DIRS
-        "src"
+        "dap"
+        "portable"
         "port/esp32"
     REQUIRES
         "cherry-embedded__cherryusb"
