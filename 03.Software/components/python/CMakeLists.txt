@@ -24,8 +24,6 @@ idf_component_register(
         "${pika_root}/pikascript-api"
         "${pika_root}/pikascript-lib/PikaStdLib"
         "${pika_root}/pikascript-lib/time"
-    REQUIRES
-        esp_common
 )
 
 # Upstream is not warning clean, and the parser/VM rely on char arithmetic that

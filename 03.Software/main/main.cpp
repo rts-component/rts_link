@@ -14,8 +14,11 @@
 #include "usb_cherryusb.h"
 #include "sdcard.h"
 
+#include "pika_fs_support.h"
+#include "pika_support.h"
+
 #if CONFIG_RTS_LINK_CONSOLE_ENABLE
-#include "pika_shell.h"
+#include "pika_shell_support.h"
 #endif
 
 namespace {
@@ -69,6 +72,13 @@ extern "C" void app_main(void)
         ESP_LOGE(kTag, "usb init failed");
         return;
     }
+
+    // PikaPython runs whether or not the console is enabled: the interpreter is
+    // created here, the REPL is what the Kconfig switch adds. The file-system
+    // port also defines strong pika_platform_f* symbols, so hooking it in keeps
+    // that object in the link.
+    pika_support_init();
+    pika_support_set_root_hook(pika_fs_register_commands);
 
 #if CONFIG_RTS_LINK_CONSOLE_ENABLE
     // Own task: the REPL blocks on the console port and must never stall
