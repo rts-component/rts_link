@@ -29,28 +29,44 @@ probe  硬件层  SWCLK/SWDIO 电平与采样、复位、延时、UART、时间�
 | dap | DAPLink 的全部逻辑，与平台无关 | 不需要改 |
 | probe | 引脚级时序与片上外设 | 新平台、新板子只实现一个 probe |
 
+脱机烧录（脚本里调 `flash()`）走另一条路径，不经过 usb 层：`Flasher → SwdHost → Probe`。
+
 ## 目录结构
 
 ```text
 main/                     IDF 应用组件，只做组装
-└── main.cpp              ESP32 应用入口（app_main）
+├── main.cpp              ESP32 应用入口（app_main）
+└── pikapython/
+    └── pika_flasher_support.*  脚本里的 flash/flminfo/elfinfo/targetinfo/memtest/clock
 main_ref/                 旧的应用，仅供参考、不参与编译（后续删除）
 
 components/rts_link/
-├── src/                  可移植核心
+├── dap/                  可移植核心
 │   ├── dap.cpp           CMSIS-DAP 命令引擎
 │   ├── dap.h
 │   ├── dap_config.h
 │   ├── dap_protocol.h
+│   ├── debug_cm.h        Cortex-M 调试寄存器常量（自写，避免抄 Apache-2.0 头文件）
+│   └── swdhost.*         调试口访问层：只依赖 Probe，脱机烧录用
+├── flasher/              脱机烧录
+│   ├── flasher.*         擦除 / 编程 / 校验 / 复位流程
+│   ├── flm.*             Keil FLM 算法解析
+│   └── elf.* / hex.*     固件文件解析
+├── portable/             平台无关接口
 │   ├── probe.h           硬件抽象接口
 │   └── usb_transport.h   USB 传输抽象接口
-└── port/esp32/           移植层（换平台只改这里）
-    ├── probe_esp32.*       位翻转 + `GPIO.out_w1ts` 写引脚（默认）
-    ├── probe_esp32_dedic.* 位翻转 + dedicated GPIO 单指令写引脚（独立文件）
-    ├── usb_cherryusb.*     CherryUSB 实现 CMSIS-DAP v2 + CDC 控制台
-    ├── cdc_console.h       CDC 控制台收发接口（读/写/DTR）
-    ├── cdc_console_hooks.c CDC 的 LINE_CODING / DTR 类请求（必须用 C 编译）
-    └── pika_shell.*        PikaPython 平台层 + REPL 任务
+├── port/esp32/           移植层（换平台只改这里）
+│   ├── probe_esp32.*       位翻转 + `GPIO.out_w1ts` 写引脚（默认）
+│   ├── probe_esp32_dedic.* 位翻转 + dedicated GPIO 单指令写引脚（独立文件）
+│   ├── usb_cherryusb.*     CherryUSB 实现 CMSIS-DAP v2 + CDC 控制台
+│   ├── cdc_console.h       CDC 控制台收发接口（读/写/DTR）
+│   └── cdc_console_hooks.c CDC 的 LINE_CODING / DTR 类请求（必须用 C 编译）
+└── test/swdhost/         SwdHost 单元测试（Unity，PC 与设备同一份代码）
+    ├── test_swdhost.cpp          假目标用例
+    ├── test_fake_swd_target.h    模拟 DP / MEM-AP / SCS
+    ├── test_swdhost_support.h
+    ├── test_swdhost_device.cpp   真机用例 + hosttest() 命令
+    └── CMakeLists.txt            PC 端独立工程
 
 components/python/
 ├── CMakeLists.txt        本工程的薄包装（不动上游文件）
@@ -87,12 +103,106 @@ components/python/
 
 ## 其他模块
 
-这些模块与平台无关，只依赖 `Dap` 或 `Probe` 的接口，可单独做单元测试：
+这些模块与平台无关，只依赖 `SwdHost`、`Dap` 或 `Probe` 的接口，可单独做单元测试：
 
-- `flm/elf`：FLM 烧写算法与 ELF 文件解析
-- `hex`：Intel HEX 文件解析
+- `flasher/flm`、`flasher/elf`、`flasher/hex`：FLM 烧写算法与固件文件解析
 - `rtt`：RTT 控制块定位与通道读写（通过 dap 的内存访问实现）
 - `uart`：串口抽象接口，由 probe 提供（目标 UART 透传尚未接入）
+
+## 调试口访问层（SwdHost）与脱机烧录
+
+`Dap` 是给主机用的 CMSIS-DAP 命令引擎，要按 USB 报文组织请求；脱机烧录不需要报文，只需要能访问调试口的薄层，因此单独抽出 `SwdHost`（`dap/swdhost.*`）。它**只依赖 `Probe`**，所以同一份代码既能在固件里被脚本调用，也能在 PC 上用假目标跑单元测试。
+
+```text
+Flasher ──→ SwdHost ──→ Probe ──→ SWCLK / SWDIO
+   │            ↑
+   └── FLM 算法 ┘  （把算法 blob 上传到目标 RAM，再驱动它擦/写 Flash）
+```
+
+`SwdHost` 负责：会话建立（线复位 → JTAG→SWD → 读 IDCODE → DP 上电 → 清 sticky error）、时钟与 SWD 配置、DP/AP 访问（SELECT 缓存、AP 写后读 RDBUFF 收尾）、`halt`/`resume`/`wait_halted`、core 寄存器读写、32 位与流式内存读写（非对齐首尾做读改写）。
+
+烧录流程的校验阶段**优先用 FLM 自带的 `Verify()`**（Keil `FlashOS.h` 里的可选入口，参数 `Verify(adr, sz, buf)`，返回 0 表示一致）：它由芯片自己的算法读回，能覆盖 ECC、读回特殊行为等情况。只有 FLM 没有导出 `Verify` 时才回退成「经调试口读回再逐字节比较」。`flminfo()` 会在控制台写明这个 FLM 有没有 `Verify`，`flash()` 期间 UART 日志也会写明实际用的路径：
+
+```text
+# 控制台：flminfo() 的一行
+  Verify      0x20000301 (flash() calls the algorithm)
+# 或
+  Verify      none (flash() compares read-back)
+
+# UART 日志：flash() 期间
+flasher: verify: flash algorithm Verify()
+# 或
+flasher: verify: read-back compare (FLM has no Verify)
+```
+
+> **MEM-AP 的 1 KiB 窗口**：TAR 自增只翻转 bit[9:2]，burst 一旦跨过 1 KiB 边界就会**回卷到窗口开头**，后面的字会盖掉块首的字。`write_memory` / `read_memory` 因此按窗口切片，每到边界重新写一次 TAR。1032 字节的 FLM blob 正好跨边界，是最早暴露这个问题的用例（块尾的两个 0 字把开头的 trampoline 覆盖掉）。
+
+### 脚本命令
+
+CDC 控制台（PikaPython REPL）里可直接用，**结果直接打印在控制台上**（UART 日志里保留逐步的执行痕迹，用于排障）：
+
+| 命令 | 作用 |
+| --- | --- |
+| `targetinfo()` | 连一次 SWD，打印 IDCODE / CPUID / DHCSR / CTRL-STAT（不 halt，先证明链路通） |
+| `flminfo('文件.FLM')` | 解析 FLM：设备名、算法入口、页大小、扇区表、有没有 `Verify` |
+| `elfinfo('文件.elf')` | 打印 ELF 里要烧写的区段 |
+| `flash('FLM', '固件')` | 擦除 → 编程 → 校验 → 复位运行；固件支持 `.hex` / `.elf` |
+| `memtest(addr, size)` | 目标 RAM 读写回环测试 |
+| `clock(hz)` | 调整 `flash()` 使用的 SWCLK（默认 1 MHz） |
+
+`flash()` 的返回值：`0` 成功；`-1` 流程失败（看打印出的 `phase=/error=`）；`-2` 参数为空；`-3` 第 1 个参数不是可用的 `.FLM`；`-4` 第 2 个参数不是可用的固件文件。
+
+实测（PY32F040 + `PY32F040xx_64.FLM`，1 MHz SWCLK）：
+
+```text
+>>> flash('/sdcard/firmware/PY32F040xx_64.FLM', '/sdcard/firmware/SmartGlassFilm.hex')
+flash ok: phase=completed error=none progress=100% elapsed=2062 ms
+0
+```
+
+### SD 卡文件
+
+`ls(path)` 列目录：目录带 `<dir>`，文件带字节数，最后一行是总数；其余是 `exists/isdir/isfile/remove/rename/mkdir/rmdir`。读写文件内容直接用 PikaPython 自带的 `open()`：
+
+```python
+>>> ls('/sdcard/firmware')
+  PY32F040xx_64.FLM                        18548 B
+  SmartGlassFilm.hex                       34370 B
+ls: 2 entries, 52918 B total
+
+>>> f = open('/sdcard/firmware/SmartGlassFilm.hex','r')
+>>> print(f.readline())
+:020000040800F2
+>>> print(f.read(16))
+:10000000500C002
+>>> f.close()
+```
+
+> 大文件不要 `read()` 整块读：hex/elf 动辄几十 KB，会撑爆解释器的堆。用 `readline()` 或 `read(n)` 一段段看。
+
+> 这个芯片在 5 MHz 下 DP 能读、AP 访问会 FAULT，所以 `flash()` 默认 1 MHz；要提速用 `clock()` 逐步试。
+
+
+## 单元测试
+
+`test/swdhost/` 用 Unity 写（IDF 自带），**同一份源码跑在两个地方**：
+
+- **PC**：不接硬件，全部跑在假目标上。
+
+  ```powershell
+  cmake -S components/rts_link/test/swdhost -B build/swdhost_tests -G Ninja `
+        -DUNITY_DIR="$env:IDF_PATH/components/unity"
+  cmake --build build/swdhost_tests
+  build/swdhost_tests/swd_host_tests.exe   # 或 ctest
+  ```
+
+- **设备**：控制台执行 `hosttest()`，先跑同一批假目标用例，再用真实目标跑 9 个硬件用例（halt/resume、core 寄存器、跨 1 KiB 窗口的 1032 字节 RAM 往返、重连等），最后一行是结论：
+
+  ```text
+  hosttest: fake=0 hardware=0 failure(s) -> PASS
+  ```
+
+新增硬件用例写在 `test_swdhost_device.cpp` 并加进 `RUN_TEST` 列表；设备端用例在 PC 侧编译时被 `SWDHOST_TEST_NO_MAIN` 排除。测试 pattern 不要用 256 字节周期的序列——那会让「跨窗口回卷」看起来像正确的（1024 是 256 的整数倍）。
 
 ## 脚本控制台（PikaPython + CDC）
 

@@ -1,6 +1,7 @@
 set(app_sources
     "main.cpp"
     "sdcard/sdcard.cpp"
+    "pikapython/pika_flasher_support.cpp"
     "pikapython/pika_fs_support.c"
     "pikapython/pika_support.c"
 )

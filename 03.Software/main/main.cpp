@@ -8,12 +8,14 @@
 #include "freertos/task.h"
 
 #include "dap.h"
+#include "swdhost.h"
 #include "probe_esp32.h"
 #include "probe_esp32_dedic.h"
 #include "dap_config.h"
 #include "usb_cherryusb.h"
 #include "sdcard.h"
 
+#include "pika_flasher_support.h"
 #include "pika_fs_support.h"
 #include "pika_support.h"
 
@@ -42,6 +44,7 @@ constexpr const char *kSwdImpl = "gpio-bitbang";
 #endif
 
 rtslink::Dap g_dap(g_probe);
+rtslink::SwdHost g_host(g_probe);
 rtslink::UsbCherryUsb g_usb(g_dap);
 
 // The interpreter root takes a single hook, so every module adds its commands
@@ -49,6 +52,7 @@ rtslink::UsbCherryUsb g_usb(g_dap);
 void register_board_commands(void *root)
 {
     pika_fs_register_commands(root);
+    pika_flasher_support_register_commands(root);
 #if CONFIG_RTS_LINK_SWDHOST_SELFTEST
     swdhost_selftest_register_commands(root);
 #endif
@@ -92,6 +96,7 @@ extern "C" void app_main(void)
     // port also defines strong pika_platform_f* symbols, so hooking it in keeps
     // that object in the link.
     pika_support_init();
+    pika_flasher_support_init(&g_host);
     pika_support_set_root_hook(register_board_commands);
 
 #if CONFIG_RTS_LINK_SWDHOST_SELFTEST

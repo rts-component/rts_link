@@ -11,7 +11,9 @@
 
 #include "pika_fs_support.h"
 
+#include <dirent.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -195,6 +197,61 @@ static void fs_isfile(PikaObj *self, Args *args)
     method_returnInt(args, is_file ? 1 : 0);
 }
 
+// Lists a directory on the console: one entry per line, directories with a
+// trailing slash, files with their size. Returns the entry count, -1 when the
+// directory cannot be opened.
+static void fs_ls(PikaObj *self, Args *args)
+{
+    char full[384];
+    struct dirent *entry;
+    uint64_t file_bytes = 0;
+    int count = 0;
+
+    (void)self;
+    char *path = args_getStr(args, "path");
+    if (path == NULL) {
+        method_returnInt(args, -1);
+        return;
+    }
+
+    DIR *dir = opendir(path);
+    if (dir == NULL) {
+        pika_platform_printf((char *)"ls: cannot open %s\n", path);
+        method_returnInt(args, -1);
+        return;
+    }
+
+    while ((entry = readdir(dir)) != NULL) {
+        struct stat info;
+        const char *name = entry->d_name;
+
+        if ((strcmp(name, ".") == 0) || (strcmp(name, "..") == 0)) {
+            continue;
+        }
+
+        // FAT reports DT_UNKNOWN, so the type has to come from stat().
+        snprintf(full, sizeof(full), "%s/%s", path, name);
+        if (stat(full, &info) != 0) {
+            pika_platform_printf((char *)"  %-40s ?\n", name);
+            ++count;
+            continue;
+        }
+        if (S_ISDIR(info.st_mode)) {
+            pika_platform_printf((char *)"  %-40s <dir>\n", name);
+        } else {
+            pika_platform_printf((char *)"  %-40s %u B\n", name,
+                                 (unsigned)info.st_size);
+            file_bytes += (uint64_t)info.st_size;
+        }
+        ++count;
+    }
+    closedir(dir);
+
+    pika_platform_printf((char *)"ls: %d entr%s, %u B total\n", count,
+                         (count == 1) ? "y" : "ies", (unsigned)file_bytes);
+    method_returnInt(args, count);
+}
+
 void pika_fs_register_commands(void *root_ptr)
 {
     PikaObj *root = (PikaObj *)root_ptr;
@@ -209,6 +266,7 @@ void pika_fs_register_commands(void *root_ptr)
     static char exists_name[] = "exists";
     static char isdir_name[] = "isdir";
     static char isfile_name[] = "isfile";
+    static char ls_name[] = "ls";
 
     if (root == NULL) {
         return;
@@ -221,4 +279,5 @@ void pika_fs_register_commands(void *root_ptr)
     class_defineMethod(root, exists_name, path_args, fs_exists);
     class_defineMethod(root, isdir_name, path_args, fs_isdir);
     class_defineMethod(root, isfile_name, path_args, fs_isfile);
+    class_defineMethod(root, ls_name, path_args, fs_ls);
 }
