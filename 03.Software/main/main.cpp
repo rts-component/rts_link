@@ -12,6 +12,7 @@
 #include "probe_esp32_dedic.h"
 #include "dap_config.h"
 #include "usb_cherryusb.h"
+#include "sdcard.h"
 
 #if CONFIG_RTS_LINK_CONSOLE_ENABLE
 #include "pika_shell.h"
@@ -40,6 +41,17 @@ rtslink::UsbCherryUsb g_usb(g_dap);
 
 extern "C" void app_main(void)
 {
+#if CONFIG_RTS_LINK_SDCARD_ENABLE
+    if (!app::SdCard::init()) {
+        ESP_LOGW(kTag, "SD/TF card unavailable");
+    }
+#if CONFIG_RTS_LINK_SDCARD_SELFTEST
+    else if (!app::SdCard::self_test()) {
+        ESP_LOGE(kTag, "SD/TF card self test failed");
+    }
+#endif
+#endif
+
     uint8_t mac[6] = {0};
     if (esp_efuse_mac_get_default(mac) == ESP_OK) {
         std::snprintf(g_serial, sizeof(g_serial), "%02X%02X%02X%02X%02X%02X",

@@ -1,10 +1,14 @@
 idf_component_register(
     SRCS
         "main.cpp"
+        "sdcard/sdcard.cpp"
     INCLUDE_DIRS
         "."
+        "sdcard"
     REQUIRES
         rts_link
     PRIV_REQUIRES
         efuse
+        esp_driver_sdmmc
+        fatfs
 )

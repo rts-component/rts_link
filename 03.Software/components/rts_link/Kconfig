@@ -60,4 +60,63 @@ menu "RTS-Link"
             CMSIS-DAP function keeps working, the host simply sees one more COM
             port. Turn this off to save the interpreter's flash and RAM.
 
+    menu "SD/TF card"
+        config RTS_LINK_SDCARD_ENABLE
+            bool "Enable SD/TF card filesystem"
+            default y
+            help
+                Mount an SD or TF card through FATFS at /sdcard.
+
+        if RTS_LINK_SDCARD_ENABLE
+            choice RTS_LINK_SDCARD_BUS_WIDTH
+                prompt "SD/MMC bus width"
+                default RTS_LINK_SDCARD_BUS_WIDTH_1
+
+                config RTS_LINK_SDCARD_BUS_WIDTH_4
+                    bool "4-bit (D0-D3)"
+                config RTS_LINK_SDCARD_BUS_WIDTH_1
+                    bool "1-bit (D0)"
+            endchoice
+
+            config RTS_LINK_SDCARD_SELFTEST
+                bool "Run a write/read/verify self test at boot"
+                default n
+                help
+                    Writes 4 KiB to /sdcard/_sdtest.bin, reads it back,
+                    compares the content and deletes the file.
+
+            config RTS_LINK_SDCARD_MAX_FREQ_KHZ
+                int "Maximum SD/MMC frequency (kHz)"
+                default 20000
+                range 400 40000
+
+            # The TF socket on this board only routes CLK/CMD/DAT0.
+            config RTS_LINK_SDCARD_PIN_CLK
+                int "CLK GPIO number"
+                default 47
+
+            config RTS_LINK_SDCARD_PIN_CMD
+                int "CMD GPIO number"
+                default 48
+
+            config RTS_LINK_SDCARD_PIN_D0
+                int "D0 GPIO number"
+                default 21
+
+            if RTS_LINK_SDCARD_BUS_WIDTH_4
+                config RTS_LINK_SDCARD_PIN_D1
+                    int "D1 GPIO number"
+                    default 38
+
+                config RTS_LINK_SDCARD_PIN_D2
+                    int "D2 GPIO number"
+                    default 39
+
+                config RTS_LINK_SDCARD_PIN_D3
+                    int "D3 GPIO number"
+                    default 40
+            endif
+        endif
+    endmenu
+
 endmenu
