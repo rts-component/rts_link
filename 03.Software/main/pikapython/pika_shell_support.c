@@ -1,12 +1,15 @@
-// PikaPython runtime for the rts-link firmware: platform hooks plus the REPL
-// task that runs on the CDC-ACM console.
+// PikaPython runtime for the rts-link firmware: the CDC-ACM console.
 //
-// The console-facing pika_platform_* overrides live in this translation unit on
-// purpose. The defaults in PikaPlatform.c are weak, and a strong definition in
-// an archive member that nothing references is never pulled in - app_main
-// calling pika_shell_start() is what guarantees this object gets linked.
-// Non-console hooks (time, reboot) and the VM itself live in pika_support.c;
-// board ports such as the file system plug in through pika_support_set_root_hook().
+// This is the same shape as PikaPython's own ESP32 port - read a byte, write a
+// byte - plus the two things this console needs: output is sent per message
+// (one USB transfer per character made long logs crawl) and a lone '\n' gets
+// its '\r', because Pika's error printer appends a bare '\n' and a plain
+// terminal turns that into a staircase.
+//
+// The hooks live here rather than in pika_support.c on purpose: PikaPlatform.c
+// defines them weak, and an archive member nobody references is dropped, so
+// app_main calling pika_shell_start() is what pulls this object into the link.
+// Time/reboot hooks and the VM live in pika_support.c.
 
 #include "pika_shell_support.h"
 
@@ -14,7 +17,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <string.h>
 
 #include "esp_log.h"
 #include "esp_system.h"
@@ -38,99 +40,74 @@ static const char *kTag = "pika";
 
 static char g_last_tx_char = '\0';
 static bool g_greeted = false;
+static TaskHandle_t g_shell_task = NULL;
 
-// `version()` - PikaPython has no script-visible accessor for its own version,
-// and the binding table that would declare one is generated, so the command is
-// registered on the root object at start-up instead.
 static char g_version_number[16];
 static char g_version_line[80];
 
-static TaskHandle_t g_shell_task = NULL;
-
-static void console_version(PikaObj *self, Args *args)
-{
-    (void)self;
-    pika_platform_printf(g_version_line);
-    method_returnStr(args, g_version_number);
-}
-
-static bool write_all(const char *data, size_t length, int attempts)
+// Send everything or report failure; a host that is not reading must never
+// stall the interpreter.
+static bool console_send(const char *data, size_t length)
 {
     size_t sent = 0;
 
     while (sent < length) {
         int written = cdc_console_write((const uint8_t *)data + sent,
                                         length - sent, kWriteTimeoutMs);
-        if (written > 0) {
-            sent += (size_t)written;
-            continue;
-        }
-        if (--attempts <= 0) {
-            // Nobody is reading: drop instead of stalling the interpreter.
+        if (written <= 0) {
             return false;
         }
+        sent += (size_t)written;
     }
     return true;
 }
 
-// Normal output must never block the VM: one attempt per chunk, then drop.
-static void console_write(const char *data, size_t length)
+// Write one message, adding '\r' in front of every '\n' that has none.
+static bool console_write(const char *data, size_t length)
 {
-    char chunk[128];
-    size_t used = 0;
-    size_t i;
+    size_t start = 0;
+    bool ok = true;
 
-    for (i = 0; i < length; ++i) {
-        char ch = data[i];
+    for (size_t i = 0; i < length; i++) {
         char prev = (i > 0) ? data[i - 1] : g_last_tx_char;
 
-        // A bare LF moves the cursor down without returning to column 0, which
-        // turns every prompt into a staircase in a plain terminal.
-        if ((ch == '\n') && (prev != '\r')) {
-            if ((used + 2) > sizeof(chunk)) {
-                write_all(chunk, used, 1);
-                used = 0;
+        if ((data[i] == '\n') && (prev != '\r')) {
+            if (i > start) {
+                ok = console_send(data + start, i - start) && ok;
             }
-            chunk[used++] = '\r';
+            ok = console_send("\r\n", 2) && ok;
+            start = i + 1;
         }
-        if ((used + 1) > sizeof(chunk)) {
-            write_all(chunk, used, 1);
-            used = 0;
-        }
-        chunk[used++] = ch;
     }
-    if (used > 0) {
-        write_all(chunk, used, 1);
+    if (length > start) {
+        ok = console_send(data + start, length - start) && ok;
     }
     if (length > 0) {
         g_last_tx_char = data[length - 1];
     }
+    return ok;
 }
 
 // The boot banner is written before anybody can be listening, so the console
-// announces itself again when a host attaches or sends the first byte.
-static bool greet(void)
-{
-    char line[112];
-    int length = snprintf(
-        line, sizeof(line),
-        "\r\nrts-link console, PikaPython %s -- version() / help('modules')\r\n>>> ",
-        g_version_number);
-
-    if (length <= 0) {
-        return true;
-    }
-    return write_all(line, (size_t)length, 4);
-}
-
-// Retried by the read loop until it actually reaches the host: a transfer left
-// over from boot blocks the endpoint until someone reads it.
+// announces itself again once a host attaches or sends the first byte.
 static void greet_once(void)
 {
+    static const char banner[] =
+        "\r\nrts-link console -- version() / help('modules')\r\n>>> ";
+
     if (g_greeted) {
         return;
     }
-    g_greeted = greet();
+    g_greeted = console_write(banner, sizeof(banner) - 1);
+}
+
+// `version()` - PikaPython has no script-visible accessor for its own version
+// and the binding table is generated, so the command is registered here.
+static void console_version(PikaObj *self, Args *args)
+{
+    (void)self;
+    pika_platform_printf(g_version_line);
+    method_returnStr(args, g_version_number);
 }
 
 static void register_console_commands(PikaObj *root)
@@ -153,8 +130,6 @@ static void shell_task(void *arg)
     (void)arg;
     ESP_LOGI(kTag, "attaching REPL (heap %d bytes)", esp_get_free_heap_size());
 
-    // Lazily creates the VM if app_main did not, so this task never depends on
-    // the order in which the application set things up.
     pika_support_init();
     root = (PikaObj *)pika_support_root();
     if (root == NULL) {
@@ -166,10 +141,10 @@ static void shell_task(void *arg)
 
     register_console_commands(root);
 
+    // Pika's own line editor: echo, backspace, history, tab completion, cursor
+    // keys, ':' blocks and the overflow warning.
     pikaPythonShell(root);
 
-    // The shell only returns if it is asked to exit; keep the task out of the
-    // way instead of falling through.
     ESP_LOGW(kTag, "shell exited");
     g_shell_task = NULL;
     vTaskDelete(NULL);
@@ -198,104 +173,45 @@ char pika_platform_getchar(void)
     }
 }
 
-// Returns -1 when nothing arrived, 0 when a character was stored.
-int pika_platform_getchar_nonblocking(char *ch)
-{
-    uint8_t byte = 0;
-
-    if ((ch == NULL) || (cdc_console_read(&byte, 1, 0) != 1)) {
-        return -1;
-    }
-    greet_once();
-    *ch = (char)byte;
-    return 0;
-}
-
-// Read exactly `size` bytes, or as many as arrive before `timeout` expires.
-int pika_platform_repl_recv(uint8_t *buff, size_t size, uint32_t timeout)
-{
-    bool forever = (timeout == PIKA_TIMEOUT_FOREVER);
-    TickType_t start = xTaskGetTickCount();
-    size_t received = 0;
-
-    if (cdc_console_take_connect_event()) {
-        greet_once();
-    }
-
-    while (received < size) {
-        int got;
-
-        greet_once();
-
-        got = cdc_console_read(buff + received, size - received, kReadTimeoutMs);
-        if (got > 0) {
-            received += (size_t)got;
-            continue;
-        }
-        if (forever) {
-            continue;
-        }
-        if ((xTaskGetTickCount() - start) >= pdMS_TO_TICKS(timeout)) {
-            break;
-        }
-    }
-    return (int)received;
-}
-
 int pika_platform_putchar(char ch)
 {
     console_write(&ch, 1);
     return 0;
 }
 
-// Every printf is written in one go: the shell echoes each keystroke with
-// printf("%c"), so a line-buffered sink would make typing look dead.
-int pika_platform_vprintf(char *fmt, va_list args)
+// Pika's default printf writes one character at a time (pika_vprintf ->
+// pika_putchar); overriding the hook sends every message as one transfer.
+// PikaPlatform.h declares it behind `#ifndef`, so a strong definition wins.
+void pika_platform_printf(char *fmt, ...)
 {
-    char local[PIKA_SPRINTF_BUFF_SIZE];
-    va_list measuring;
-    int needed;
-    char *heap;
+    char line[PIKA_SPRINTF_BUFF_SIZE];
+    va_list args;
+    int length;
 
     if (fmt == NULL) {
-        return -1;
+        return;
     }
 
-    va_copy(measuring, args);
-    needed = vsnprintf(local, sizeof(local), fmt, measuring);
-    va_end(measuring);
-    if (needed < 0) {
-        return needed;
+    va_start(args, fmt);
+    length = vsnprintf(line, sizeof(line), fmt, args);
+    va_end(args);
+    if (length <= 0) {
+        return;
     }
-    if ((size_t)needed < sizeof(local)) {
-        console_write(local, (size_t)needed);
-        return needed;
+    if ((size_t)length >= sizeof(line)) {
+        // Longer than Pika's own printf buffer; print what fits.
+        length = (int)sizeof(line) - 1;
     }
-
-    // Longer than the stack buffer: format again into exactly sized memory
-    // instead of truncating.
-    heap = (char *)pika_platform_malloc((size_t)needed + 1);
-    if (heap == NULL) {
-        console_write(local, sizeof(local) - 1);
-        return needed;
-    }
-    vsnprintf(heap, (size_t)needed + 1, fmt, args);
-    console_write(heap, (size_t)needed);
-    pika_platform_free(heap);
-    return needed;
+    console_write(line, (size_t)length);
 }
 
 void pika_platform_clear(void)
 {
-    // ANSI clear-screen plus home, as expected by pika's shell.
-    static char clear_screen[] = "\033[2J\033[H";
+    // ANSI clear-screen plus home. Pika's default clears and reboots.
+    static const char clear_screen[] = "\033[2J\033[H";
 
-    pika_platform_printf(clear_screen);
+    console_write(clear_screen, sizeof(clear_screen) - 1);
 }
-
-// ---------------------------------------------------------------------------
-// Entry point used by app_main
-// ---------------------------------------------------------------------------
 
 void pika_shell_start(void)
 {
