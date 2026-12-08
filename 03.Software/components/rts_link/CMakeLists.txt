@@ -9,6 +9,7 @@ idf_component_register(
         "port/esp32/probe_esp32.cpp"
         "port/esp32/probe_esp32_dedic.cpp"
         "port/esp32/cdc_console_hooks.c"
+        "port/esp32/rts_link_task.cpp"
         "port/esp32/usb_cherryusb.cpp"
     INCLUDE_DIRS
         "dap"

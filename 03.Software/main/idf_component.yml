@@ -4,3 +4,9 @@ dependencies:
     version: '>=6.1'
   # CMSIS-DAP v2 runs on CherryUSB's device stack.
   cherry-embedded/cherryusb: 1.6.1
+  # LVGL 9 + the LCD/touch glue behind main/lvgl_port (same versions main_ref
+  # built against on this IDF).
+  lvgl/lvgl: 9.5.0
+  espressif/esp_lvgl_port: 2.9.2
+  espressif/esp_lcd_touch: 1.2.1
+  espressif/esp_lcd_touch_ft5x06: 1.1.1

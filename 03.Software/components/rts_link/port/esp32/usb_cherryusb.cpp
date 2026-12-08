@@ -524,7 +524,10 @@ bool UsbCherryUsb::init()
     usbd_add_endpoint(0, &g_cdc_out_ep);
     usbd_add_endpoint(0, &g_cdc_in_ep);
 
-    return usbd_initialize(0, ESP_USBD_BASE, usb_event_callback) == 0;
+    if (usbd_initialize(0, ESP_USBD_BASE, usb_event_callback) != 0) {
+        return false;
+    }
+    return true;
 }
 
 void UsbCherryUsb::poll()

@@ -39,6 +39,10 @@ idf_component_register(
         ${app_include_dirs}
     REQUIRES
         rts_link
+        esp_lcd
+        esp_driver_gpio
+        esp_driver_i2c
+        esp_driver_spi
     PRIV_REQUIRES
         efuse
         esp_driver_sdmmc

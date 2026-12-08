@@ -36,6 +36,10 @@ probe  硬件层  SWCLK/SWDIO 电平与采样、复位、延时、UART、时间�
 ```text
 main/                     IDF 应用组件，只做组装
 ├── main.cpp              ESP32 应用入口（app_main）
+├── iic_master/           板载 I2C 主机总线（触摸控制器 + PCA9557）
+├── pca9557/              PCA9557 扩展器：LCD_CS / PA_EN / DVP_PWDN
+├── lvgl_port/            显示与触摸移植层（ST7789 + FT5x06，LVGL 9）
+│   └── lvgl_port.c       lvel_port_init() / lvel_port_start_tick()：LCD、触摸、LVGL、周期回调
 └── pikapython/
     └── pika_flasher_support.*  脚本里的 flash/flminfo/elfinfo/targetinfo/memtest/clock
 main_ref/                 旧的应用，仅供参考、不参与编译（后续删除）
@@ -59,6 +63,7 @@ components/rts_link/
 │   ├── probe_esp32.*       位翻转 + `GPIO.out_w1ts` 写引脚（默认）
 │   ├── probe_esp32_dedic.* 位翻转 + dedicated GPIO 单指令写引脚（独立文件）
 │   ├── usb_cherryusb.*     CherryUSB 实现 CMSIS-DAP v2 + CDC 控制台
+│   ├── rts_link_task.*     rts_link 移植入口：rts_link_start_task()（probe + DAP + USB + 任务）
 │   ├── cdc_console.h       CDC 控制台收发接口（读/写/DTR）
 │   └── cdc_console_hooks.c CDC 的 LINE_CODING / DTR 类请求（必须用 C 编译）
 └── test/swdhost/         SwdHost 单元测试（Unity，PC 与设备同一份代码）
@@ -182,6 +187,49 @@ ls: 2 entries, 52918 B total
 
 > 这个芯片在 5 MHz 下 DP 能读、AP 访问会 FAULT，所以 `flash()` 默认 1 MHz；要提速用 `clock()` 逐步试。
 
+
+## 显示与触摸（LVGL 9）
+
+`main/lvgl_port/` 是屏幕的移植层，来源是旧工程 `main_ref/lvgl_helper.c`，按 ESP-IDF v6.1.1 重写：
+
+- 面板：320×240 ST7789，SPI3（SCLK 41 / MOSI 40 / DC 39），没有独立 RST/CS——CS 接在 PCA9557 的 IO0 上；
+- 背光：GPIO42，低电平点亮；
+- 触摸：FT5x06，I2C 地址由 `ESP_LCD_TOUCH_IO_I2C_FT5x06_CONFIG()` 给出；
+- LVGL 9.5 + esp_lvgl_port 2.9.2，双缓冲、`buff_dma`、`swap_bytes`，缓冲区 = 320×50 像素。
+
+I2C 总线和扩展器单独成模块，`lvgl_port` 只做显示：
+
+| 模块 | 内容 |
+| --- | --- |
+| `main/iic_master/` | 主机总线 `iic_master_init()` / `iic_master_get_bus()`：I2C0，SDA 1 / SCL 2 @400 kHz |
+| `main/pca9557/` | `pca9557_init()` / `pca9557_set_output_state(mask, level)`，IO0=LCD_CS、IO1=PA_EN、IO2=DVP_PWDN |
+
+```text
+esp_err_t lvel_port_init(void);   // I2C → PCA9557 → LCD → 触摸 → LVGL
+```
+
+只有这一个入口。名字不是 `lvgl_port_init` 是因为那个符号属于 esp_lvgl_port 组件（重复定义会链接失败）。初始化完成后用 esp_lvgl_port 自带的互斥：
+
+```cpp
+ESP_ERROR_CHECK(lvel_port_init());
+
+lvgl_port_lock(0);
+ui_init();                 // 生成好的 UI，或用 lv_* 自己建界面
+lvgl_port_unlock();
+```
+
+在 `app_main` 里启用（目前**没有**调用，屏幕保持关闭）。
+
+相对 `main_ref` 的改动，都是为了 v6.1：
+
+| 旧工程 | 现在 |
+| --- | --- |
+| `driver/i2c.h` 风格总线 + 自定义 `driver_iic.c` | 只用 `driver/i2c_master.h`（v6 已无旧 I2C 驱动），总线在 `main/iic_master/`、扩展器在 `main/pca9557/` |
+| `esp_lcd_panel_vendor.h` 取 ST7789 | 直接 `#include "esp_lcd_panel_st7789.h"` |
+| 依赖 `driver` 伞组件 | v6 拆分，`main/CMakeLists.txt` 显式 `REQUIRES esp_lcd esp_driver_gpio esp_driver_i2c esp_driver_spi` |
+| LVGL 8/9 条件编译 | 只保留 LVGL 9 字段（`color_format` / `swap_bytes`） |
+
+依赖在 `main/idf_component.yml`（lvgl 9.5.0、esp_lvgl_port 2.9.2、esp_lcd_touch 1.2.1、esp_lcd_touch_ft5x06 1.1.1）。没人调用 `lvel_port_init()` 时，链接器不会把 LVGL 拉进镜像，所以先接上不会让固件变大或变慢，只是首次编译会多花时间。
 
 ## 单元测试
 

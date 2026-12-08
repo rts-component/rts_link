@@ -14,7 +14,7 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| `main/` | IDF 应用组件，只做组装：`main.cpp`（`app_main`）、`sdcard/`、`pikapython/`（脚本绑定 + Pika 平台层） |
+| `main/` | IDF 应用组件，只做组装：`main.cpp`（`app_main`）、`sdcard/`、`pikapython/`（脚本绑定 + Pika 平台层）、`lvgl_port/`（ST7789 + FT5x06 的 LVGL 9 移植）、`iic_master/`（I2C 主机总线）、`pca9557/`（I/O 扩展器） |
 | `components/rts_link/dap/` | 可移植核心：CMSIS-DAP 命令引擎、SWD/JTAG、`swdhost.*` |
 | `components/rts_link/flasher/` | 脱机烧录：FLM 算法、ELF/HEX 解析、擦写校验流程 |
 | `components/rts_link/portable/` | 抽象接口：`probe.h`、`usb_transport.h` |
