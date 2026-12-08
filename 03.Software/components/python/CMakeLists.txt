@@ -39,6 +39,7 @@ target_compile_options(${COMPONENT_LIB} PRIVATE
     -Wno-unused-but-set-variable
     -Wno-incompatible-pointer-types
     -Wno-int-conversion
+    -Wno-error=compare-distinct-pointer-types
 )
 
 # Consumers include PikaPlatform.h too and must see the same configuration,

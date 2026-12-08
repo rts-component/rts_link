@@ -1,4 +1,6 @@
 
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "esp_log.h"
 
 #include "sdcard.h"
@@ -8,6 +10,9 @@
 #include "pika_flasher_support.h"
 #include "pika_fs_support.h"
 #include "pika_support.h"
+#include "lvgl_helper.h"
+#include "driver_iic.h"
+#include "driver_pca9557.h"
 
 #if CONFIG_RTS_LINK_SWDHOST_SELFTEST
 #include "test_swdhost_device.h"
@@ -16,6 +21,10 @@
 #if CONFIG_RTS_LINK_CONSOLE_ENABLE
 #include "pika_shell_support.h"
 #endif
+
+#define TASK_LVGL_EEZ_NAME       "task_lvgl_eez"
+#define TASK_LVGL_EEZ_STACK_SIZE (8 * 1024)
+#define TASK_LVGL_EEZ_PRIO       (10)
 
 namespace {
 
@@ -69,4 +78,10 @@ extern "C" void app_main(void)
     // the USB request semaphore, so neither may run inside app_main.
     pika_shell_start();
 #endif
+
+    driver_iic_init();
+    pca9557_init();
+    lvgl_helper();
+
+     xTaskCreatePinnedToCore(lvgl_helper_eez_task, TASK_LVGL_EEZ_NAME, TASK_LVGL_EEZ_STACK_SIZE, NULL, TASK_LVGL_EEZ_PRIO, NULL,0);
 }

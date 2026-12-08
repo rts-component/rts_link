@@ -1,9 +1,18 @@
+
+file(GLOB_RECURSE SRC_DRIVER ${CMAKE_SOURCE_DIR} "../main_ref/driver/*.c")
+file(GLOB_RECURSE SRC_UI ${CMAKE_SOURCE_DIR} "../main_ref/ui/*.c" "../main_ref/ui/*.cpp")
+file(GLOB_RECURSE SRC_ACTIONS ${CMAKE_SOURCE_DIR} "../main_ref/actions/*.c")
+
 set(app_sources
+    ${SRC_DRIVER}
+    ${SRC_UI}
+    ${SRC_ACTIONS}
     "main.cpp"
     "sdcard/sdcard.cpp"
     "pikapython/pika_flasher_support.cpp"
     "pikapython/pika_fs_support.c"
     "pikapython/pika_support.c"
+    "lvgl_helper.c"
 )
 
 set(app_include_dirs)
@@ -36,6 +45,10 @@ idf_component_register(
         "."
         "sdcard"
         "pikapython"
+        "../main_ref"
+        "../main_ref/driver"
+        "../main_ref/ui"
+        "../main_ref/actions"
         ${app_include_dirs}
     REQUIRES
         rts_link
@@ -43,14 +56,17 @@ idf_component_register(
         esp_driver_gpio
         esp_driver_i2c
         esp_driver_spi
+        fatfs
     PRIV_REQUIRES
         efuse
         esp_driver_sdmmc
         esp_timer
-        fatfs
         python
         unity
+        esp_http_client
 )
+
+target_compile_definitions(${COMPONENT_LIB} PRIVATE MOUNT_POINT=\"/sdcard\")
 
 if(CONFIG_RTS_LINK_SWDHOST_SELFTEST)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE SWDHOST_TEST_NO_MAIN=1)

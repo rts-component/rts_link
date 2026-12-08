@@ -12,7 +12,7 @@
 #include "audio_player.h"
 #include "driver_pca9557.h"
 #include "esp_lvgl_port.h"
-#include "driver_sdcard.h"
+//#include "driver_sdcard.h"
 
 static const char *TAG = "action_music";
 
