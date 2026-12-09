@@ -907,12 +907,6 @@ CONFIG_PARTITION_TABLE_MD5=y
 # end of Partition Table
 
 #
-# rts_mz
-#
-CONFIG_RTS_LINK_SWDHOST_SELFTEST=y
-# end of rts_mz
-
-#
 # Compiler options
 #
 CONFIG_COMPILER_OPTIMIZATION_DEBUG=y
@@ -3020,16 +3014,6 @@ CONFIG_WL_SECTOR_SIZE_4096=y
 # default:
 CONFIG_WL_SECTOR_SIZE=4096
 # end of Wear Levelling
-
-#
-# SWD host driver for ESP32
-#
-CONFIG_ESP_SWD_CLK_PIN=10
-CONFIG_ESP_SWD_IO_PIN=11
-CONFIG_ESP_SWD_NRST_PIN=2
-CONFIG_ESP_SWD_BOOT_PIN=-1
-# CONFIG_ESP_SWD_HAS_LED is not set
-# end of SWD host driver for ESP32
 
 #
 # RTS-Link

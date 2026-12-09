@@ -1,7 +1,7 @@
 
-file(GLOB_RECURSE SRC_DRIVER ${CMAKE_SOURCE_DIR} "../main_ref/driver/*.c")
-file(GLOB_RECURSE SRC_UI ${CMAKE_SOURCE_DIR} "../main_ref/ui/*.c" "../main_ref/ui/*.cpp")
-file(GLOB_RECURSE SRC_ACTIONS ${CMAKE_SOURCE_DIR} "../main_ref/actions/*.c")
+file(GLOB_RECURSE SRC_DRIVER ${CMAKE_SOURCE_DIR} "driver/*.c")
+file(GLOB_RECURSE SRC_UI ${CMAKE_SOURCE_DIR} "ui/*.c" "ui/*.cpp")
+file(GLOB_RECURSE SRC_ACTIONS ${CMAKE_SOURCE_DIR} "actions/*.c")
 
 set(app_sources
     ${SRC_DRIVER}
@@ -45,10 +45,9 @@ idf_component_register(
         "."
         "sdcard"
         "pikapython"
-        "../main_ref"
-        "../main_ref/driver"
-        "../main_ref/ui"
-        "../main_ref/actions"
+        "driver"
+        "ui"
+        "actions"
         ${app_include_dirs}
     REQUIRES
         rts_link
