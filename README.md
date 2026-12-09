@@ -366,3 +366,10 @@ clk = (N2 - N1) / (t2 - t1)
 
 1. 换平台：单周期 GPIO 的 MCU（RP2040 的 SIO / PIO、STM32 的 BSRR），或带 PARLIO 并行总线的 ESP32-S31。
 2. 块传输流水线化：当前读操作是「发地址 -> 读结果」两段，改成 posted read（发下一字的请求时再去读上一字），读吞吐还能再提高接近一倍。
+
+## AI 协作资源
+
+- [`AGENTS.md`](AGENTS.md)：仓库级协作约束、项目边界与验证要求。
+- [Copilot 指令](.agents/copilot-instructions.md)：Copilot 的简短入口说明。
+- [SWD / 烧录 skill](.agents/skills/swdhost-test/SKILL.md)：SWD、烧录与相关测试工作流。
+- [PikaPython 控制台 skill](.agents/skills/pika-console/SKILL.md)：控制台、REPL、绑定与升级工作流。
