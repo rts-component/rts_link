@@ -41,6 +41,7 @@ endif()
 
 idf_component_register(
     SRCS ${app_sources}
+    "actions/action_burner.cpp"
     INCLUDE_DIRS
         "."
         "sdcard"

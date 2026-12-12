@@ -11,5 +11,6 @@ struct HexSegment {
 };
 
 bool parse_hex(const char *path, std::vector<HexSegment> &segments);
+uint32_t hex_checksum(const std::vector<HexSegment> &segments);
 
 } // namespace rtslink

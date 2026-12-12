@@ -114,4 +114,15 @@ bool parse_hex(const char *path, std::vector<HexSegment> &segments)
     return eof_record && parsed && !segments.empty();
 }
 
+uint32_t hex_checksum(const std::vector<HexSegment> &segments)
+{
+    uint32_t checksum = 0;
+    for (const HexSegment &segment : segments) {
+        for (uint8_t byte : segment.data) {
+            checksum += byte;
+        }
+    }
+    return checksum;
+}
+
 } // namespace rtslink
