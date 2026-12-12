@@ -35,6 +35,7 @@ endif()
 # --- tests ------------------------------------------------------------------
 add_executable(swd_host_tests
     test_swdhost.cpp
+    ../../dap/dap.cpp
     ../../dap/swdhost.cpp
 )
 

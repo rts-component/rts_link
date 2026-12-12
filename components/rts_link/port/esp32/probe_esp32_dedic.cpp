@@ -39,7 +39,7 @@ Esp32ProbeDedic::Esp32ProbeDedic(const Esp32ProbeDedicConfig &config)
     set_clock(config_.default_clock_hz);
 }
 
-bool Esp32ProbeDedic::init()
+bool Esp32ProbeDedic::init_impl()
 {
     if (config_.swclk_pin < 0 || config_.swclk_pin >= 32 ||
         config_.swdio_pin < 0 || config_.swdio_pin >= 32) {
@@ -111,7 +111,7 @@ bool Esp32ProbeDedic::init()
     return true;
 }
 
-void Esp32ProbeDedic::deinit()
+void Esp32ProbeDedic::deinit_impl()
 {
     if (!initialized_) {
         return;

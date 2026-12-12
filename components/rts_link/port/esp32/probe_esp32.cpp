@@ -32,7 +32,7 @@ Esp32Probe::Esp32Probe(const Esp32ProbeConfig &config)
     set_clock(config_.default_clock_hz);
 }
 
-bool Esp32Probe::init()
+bool Esp32Probe::init_impl()
 {
     if (swclk_mask_ == 0 || swdio_mask_ == 0) {
         ESP_LOGE(kTag, "invalid SWCLK/SWDIO pin (%d/%d), only GPIO 0..31 are supported",
@@ -65,7 +65,7 @@ bool Esp32Probe::init()
     return true;
 }
 
-void Esp32Probe::deinit()
+void Esp32Probe::deinit_impl()
 {
     if (!initialized_) {
         return;

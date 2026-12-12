@@ -39,6 +39,7 @@ enum class HostStatus : uint8_t {
     TransferFault,  // the target answered FAULT
     TransferWait,   // WAIT never cleared inside the retry budget
     NotHalted,      // the core did not stop in time
+    Busy,           // another user owns the Probe
 };
 
 // Debug port host: the layer that turns one bit-level Probe into ADIv5 DP/AP
@@ -62,6 +63,7 @@ public:
     static constexpr uint32_t kDefaultHaltTimeoutMs = 50;
 
     explicit SwdHost(Probe &probe);
+    ~SwdHost();
 
     SwdHost(const SwdHost &) = delete;
     SwdHost &operator=(const SwdHost &) = delete;
@@ -74,9 +76,8 @@ public:
     bool connected() const { return connected_; }
     uint32_t idcode() const { return idcode_; }
 
-    // Frequency and turnaround/idle settings of the probe. They belong to the
-    // hardware, so they survive connect()/disconnect(); a second user of the same
-    // probe (the CMSIS-DAP command path) has to set them again for itself.
+    // Frequency and turnaround/idle settings are staged until connect() owns
+    // the Probe, then applied to the hardware.
     HostStatus set_clock(uint32_t hz);
     HostStatus set_swd_config(const SwdConfig &config);
 
@@ -136,6 +137,10 @@ private:
     uint32_t select_ = kInvalidSelect;
     uint32_t wait_retries_ = kDefaultWaitRetries;
     uint32_t wait_budget_us_ = kDefaultWaitBudgetUs;
+    uint32_t clock_hz_ = 0;
+    SwdConfig swd_config_;
+    bool clock_configured_ = false;
+    bool probe_owned_ = false;
     bool connected_ = false;
 };
 

@@ -30,6 +30,7 @@ probe  硬件层  SWCLK/SWDIO 电平与采样、复位、延时、UART、时间�
 | probe | 引脚级时序与片上外设 | 新平台、新板子只实现一个 probe |
 
 脱机烧录（脚本里调 `flash()`）走另一条路径，不经过 usb 层：`Flasher → SwdHost → Probe`。
+`Probe` 同时提供独占租用：CMSIS-DAP 与 `SwdHost` 在各自会话期间互斥访问同一个 probe；未取得租用的一方不能初始化、释放或驱动 SWD 线路。
 
 ## 目录结构
 
@@ -125,6 +126,7 @@ Flasher ──→ SwdHost ──→ Probe ──→ SWCLK / SWDIO
 ```
 
 `SwdHost` 负责：会话建立（线复位 → JTAG→SWD → 读 IDCODE → DP 上电 → 清 sticky error）、时钟与 SWD 配置、DP/AP 访问（SELECT 缓存、AP 写后读 RDBUFF 收尾）、`halt`/`resume`/`wait_halted`、core 寄存器读写、32 位与流式内存读写（非对齐首尾做读改写）。
+`connect()` 会先申请 `Probe` 的独占租用，成功后再初始化硬件；如果 CMSIS-DAP 正持有 probe，会返回 `HostStatus::Busy`。时钟和 SWD 配置可在连接前设定，并在取得租用后应用。`disconnect()` 只释放当前 `SwdHost` 自己持有的 probe。
 
 烧录流程的校验阶段**优先用 FLM 自带的 `Verify()`**（Keil `FlashOS.h` 里的可选入口，参数 `Verify(adr, sz, buf)`，返回 0 表示一致）：它由芯片自己的算法读回，能覆盖 ECC、读回特殊行为等情况。只有 FLM 没有导出 `Verify` 时才回退成「经调试口读回再逐字节比较」。`flminfo()` 会在控制台写明这个 FLM 有没有 `Verify`，`flash()` 期间 UART 日志也会写明实际用的路径：
 

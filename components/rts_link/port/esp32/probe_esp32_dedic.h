@@ -54,8 +54,6 @@ class Esp32ProbeDedic final : public Probe {
 public:
     explicit Esp32ProbeDedic(const Esp32ProbeDedicConfig &config = Esp32ProbeDedicConfig());
 
-    bool init() override;
-    void deinit() override;
     void set_clock(uint32_t hz) override;
     void set_swd_config(const SwdConfig &config) override;
     void swj_sequence(uint32_t count, const uint8_t *data) override;
@@ -69,6 +67,9 @@ public:
     uint32_t timestamp_clock() const override;
 
 private:
+    bool init_impl() override;
+    void deinit_impl() override;
+
     // Cold paths. They go through the same wire primitives as the hot loop.
     inline void clk_low() { dedic::wire_lo(swclk_mask_); }
     inline void clk_high() { dedic::wire_hi(swclk_mask_); }

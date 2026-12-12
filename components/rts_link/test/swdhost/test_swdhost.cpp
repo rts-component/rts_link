@@ -11,6 +11,8 @@
 
 #include "unity.h"
 
+#include "dap.h"
+#include "dap_protocol.h"
 #include "debug_cm.h"
 #include "test_fake_swd_target.h"
 #include "swdhost.h"
@@ -92,6 +94,8 @@ void test_connect_fails_when_probe_refuses()
     target.set_init_succeeds(false);
 
     TEST_ASSERT_HOST_STATUS(HostStatus::NotInitialized, host.connect());
+    target.set_init_succeeds(true);
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.connect());
 }
 
 void test_connect_clears_sticky_error()
@@ -131,7 +135,7 @@ void test_clock_and_config_reach_the_probe()
     rtslink::SwdHost host(target);
 
     TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.set_clock(500000));
-    TEST_ASSERT_EQUAL_UINT32(500000, target.clock_hz());
+    TEST_ASSERT_EQUAL_UINT32(0, target.clock_hz());
     TEST_ASSERT_HOST_STATUS(HostStatus::InvalidArgument, host.set_clock(0));
 
     SwdConfig config;
@@ -139,9 +143,128 @@ void test_clock_and_config_reach_the_probe()
     config.idle_cycles = 4;
     config.always_data_phase = true;
     TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.set_swd_config(config));
+    TEST_ASSERT_EQUAL_UINT8(1, target.swd_config().turnaround_cycles);
+
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.connect());
+    TEST_ASSERT_EQUAL_UINT32(500000, target.clock_hz());
     TEST_ASSERT_EQUAL_UINT8(2, target.swd_config().turnaround_cycles);
     TEST_ASSERT_EQUAL_UINT8(4, target.swd_config().idle_cycles);
     TEST_ASSERT_TRUE(target.swd_config().always_data_phase);
+}
+
+void test_probe_lease_excludes_other_host()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::SwdHost first(target);
+    rtslink::SwdHost second(target);
+
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, first.connect());
+    TEST_ASSERT_HOST_STATUS(HostStatus::Busy, second.connect());
+    TEST_ASSERT_EQUAL_UINT32(1, target.init_calls());
+    TEST_ASSERT_EQUAL_UINT32(0, target.deinit_calls());
+
+    second.disconnect();
+    TEST_ASSERT_EQUAL_UINT32(0, target.deinit_calls());
+    uint32_t idcode = 0;
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, first.read_dp(rtslink::DP_IDCODE, idcode));
+    first.disconnect();
+
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, second.connect());
+}
+
+void test_probe_lifecycle_requires_current_owner()
+{
+    rsttest::FakeSwdTarget target;
+    int first_owner = 0;
+    int second_owner = 0;
+
+    TEST_ASSERT_FALSE(target.init(&first_owner));
+    TEST_ASSERT_FALSE(target.deinit(&first_owner));
+    TEST_ASSERT_TRUE(target.try_acquire(&first_owner));
+    TEST_ASSERT_TRUE(target.init(&first_owner));
+    TEST_ASSERT_FALSE(target.release(&second_owner));
+    TEST_ASSERT_TRUE(target.release(&first_owner));
+
+    TEST_ASSERT_TRUE(target.try_acquire(&second_owner));
+    TEST_ASSERT_TRUE(target.init(&second_owner));
+    TEST_ASSERT_EQUAL_UINT32(1, target.init_calls());
+    TEST_ASSERT_FALSE(target.deinit(&first_owner));
+    TEST_ASSERT_TRUE(target.deinit(&second_owner));
+    TEST_ASSERT_EQUAL_UINT32(1, target.deinit_calls());
+    TEST_ASSERT_TRUE(target.release(&second_owner));
+}
+
+void test_dap_and_offline_host_share_probe_lease()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::SwdHost host(target);
+    rtslink::Dap dap(target);
+    uint8_t response[16] = {};
+    const uint8_t dap_connect[] = {rtslink::ID_DAP_Connect, rtslink::DAP_PORT_SWD};
+    const uint8_t dap_disconnect[] = {rtslink::ID_DAP_Disconnect};
+    const uint8_t swj_clock[] = {
+        rtslink::ID_DAP_SWJ_Clock, 0x40, 0x42, 0x0F, 0x00
+    };
+
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.set_clock(1000000));
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.connect());
+    dap.process_command(dap_connect, response);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_PORT_DISABLED, response[1]);
+    TEST_ASSERT_EQUAL_UINT32(1, target.init_calls());
+    TEST_ASSERT_EQUAL_UINT32(0, target.deinit_calls());
+
+    const uint32_t clock_before = target.clock_hz();
+    dap.process_command(swj_clock, response);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_ERROR, response[1]);
+    TEST_ASSERT_EQUAL_UINT32(clock_before, target.clock_hz());
+
+    host.disconnect();
+    dap.process_command(dap_connect, response);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_PORT_SWD, response[1]);
+    TEST_ASSERT_EQUAL_UINT32(2, target.init_calls());
+
+    TEST_ASSERT_HOST_STATUS(HostStatus::Busy, host.connect());
+    TEST_ASSERT_EQUAL_UINT32(2, target.init_calls());
+    dap.process_command(dap_disconnect, response);
+    TEST_ASSERT_EQUAL_UINT32(2, target.deinit_calls());
+
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.connect());
+}
+
+void test_dap_preconnect_probe_command_releases_temporary_lease()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::Dap dap(target);
+    rtslink::SwdHost host(target);
+    uint8_t response[16] = {};
+    const uint8_t swj_clock[] = {
+        rtslink::ID_DAP_SWJ_Clock, 0x40, 0x42, 0x0F, 0x00
+    };
+
+    dap.process_command(swj_clock, response);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_OK, response[1]);
+    TEST_ASSERT_EQUAL_UINT32(1000000, target.clock_hz());
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.connect());
+}
+
+void test_dap_busy_swd_sequence_returns_zeroed_data()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::SwdHost host(target);
+    rtslink::Dap dap(target);
+    uint8_t response[16];
+    std::memset(response, 0xA5, sizeof(response));
+    const uint8_t swd_sequence[] = {
+        rtslink::ID_DAP_SWD_Sequence, 1,
+        static_cast<uint8_t>(rtslink::SWD_SEQUENCE_DIN | 8u)
+    };
+
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.connect());
+    const uint32_t lengths = dap.process_command(swd_sequence, response);
+    TEST_ASSERT_EQUAL_UINT32((3u << 16) | 3u, lengths);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::ID_DAP_SWD_Sequence, response[0]);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_ERROR, response[1]);
+    TEST_ASSERT_EQUAL_UINT8(0, response[2]);
 }
 
 // --- debug port / access port --------------------------------------------
@@ -438,6 +561,11 @@ int swdhost_run_fake_target_tests()
     RUN_TEST(test_connect_without_target);
     RUN_TEST(test_connect_rejects_useless_idcode);
     RUN_TEST(test_connect_fails_when_probe_refuses);
+    RUN_TEST(test_probe_lease_excludes_other_host);
+    RUN_TEST(test_probe_lifecycle_requires_current_owner);
+    RUN_TEST(test_dap_and_offline_host_share_probe_lease);
+    RUN_TEST(test_dap_preconnect_probe_command_releases_temporary_lease);
+    RUN_TEST(test_dap_busy_swd_sequence_returns_zeroed_data);
     RUN_TEST(test_connect_clears_sticky_error);
     RUN_TEST(test_connect_without_power_ack_still_works);
     RUN_TEST(test_disconnect_releases_the_probe);

@@ -22,8 +22,6 @@ class Esp32Probe final : public Probe {
 public:
     explicit Esp32Probe(const Esp32ProbeConfig &config = Esp32ProbeConfig());
 
-    bool init() override;
-    void deinit() override;
     void set_clock(uint32_t hz) override;
     void set_swd_config(const SwdConfig &config) override;
     void swj_sequence(uint32_t count, const uint8_t *data) override;
@@ -37,6 +35,9 @@ public:
     uint32_t timestamp_clock() const override;
 
 private:
+    bool init_impl() override;
+    void deinit_impl() override;
+
     // GPIO helpers for the cold paths (init / set_pins / read_pins). The hot
     // bit-bang loops have their own copies inside probe_esp32.cpp.
     __attribute__((always_inline)) inline static void gpio_out_hi(uint32_t mask) { GPIO.out_w1ts = mask; }

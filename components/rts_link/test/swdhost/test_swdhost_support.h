@@ -26,6 +26,7 @@ inline const char *swdhost_status_name(rtslink::HostStatus status)
     case rtslink::HostStatus::TransferFault: return "TransferFault";
     case rtslink::HostStatus::TransferWait: return "TransferWait";
     case rtslink::HostStatus::NotHalted: return "NotHalted";
+    case rtslink::HostStatus::Busy: return "Busy";
     }
     return "unknown";
 }

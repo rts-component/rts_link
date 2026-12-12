@@ -1,5 +1,6 @@
 ﻿#pragma once
 
+#include <atomic>
 #include <cstdint>
 
 namespace rtslink {
@@ -17,8 +18,62 @@ class Probe {
 public:
     virtual ~Probe() = default;
 
-    virtual bool init() = 0;
-    virtual void deinit() = 0;
+    // A Probe may be shared by independent users (for example CMSIS-DAP and
+    // the offline flasher). Claim it for the duration of a session so their
+    // wire operations cannot interleave.
+    bool try_acquire(const void *owner) noexcept
+    {
+        if (owner == nullptr) {
+            return false;
+        }
+        const void *unowned = nullptr;
+        return owner_.compare_exchange_strong(unowned, owner,
+                                              std::memory_order_acquire,
+                                              std::memory_order_relaxed);
+    }
+
+    // Initialize once for temporary command leases, or force a fresh idle
+    // state when opening a new long-lived session.
+    bool init(const void *owner, bool force = false)
+    {
+        if (!is_owned_by(owner)) {
+            return false;
+        }
+        if (initialized_ && !force) {
+            return true;
+        }
+        if (!init_impl()) {
+            initialized_ = false;
+            return false;
+        }
+        initialized_ = true;
+        return true;
+    }
+
+    bool deinit(const void *owner)
+    {
+        if (!is_owned_by(owner)) {
+            return false;
+        }
+        if (initialized_) {
+            deinit_impl();
+            initialized_ = false;
+        }
+        return true;
+    }
+
+    // Only the owner that acquired the Probe may release it. Releasing a
+    // temporary command lease does not deinitialize the hardware.
+    bool release(const void *owner) noexcept
+    {
+        if (owner == nullptr) {
+            return false;
+        }
+        const void *expected = owner;
+        return owner_.compare_exchange_strong(expected, nullptr,
+                                              std::memory_order_release,
+                                              std::memory_order_relaxed);
+    }
 
     // Approximate SWCLK frequency used for the bit-banged transfers.
     virtual void set_clock(uint32_t hz) = 0;
@@ -48,6 +103,20 @@ public:
     // Free running 32-bit counter running at timestamp_clock() Hz.
     virtual uint32_t timestamp() = 0;
     virtual uint32_t timestamp_clock() const = 0;
+
+protected:
+    virtual bool init_impl() = 0;
+    virtual void deinit_impl() = 0;
+
+private:
+    bool is_owned_by(const void *owner) const noexcept
+    {
+        return (owner != nullptr) &&
+               (owner_.load(std::memory_order_acquire) == owner);
+    }
+
+    std::atomic<const void *> owner_{nullptr};
+    bool initialized_ = false;
 };
 
 } // namespace rtslink

@@ -61,6 +61,11 @@ SwdHost::SwdHost(Probe &probe) : probe_(probe)
 {
 }
 
+SwdHost::~SwdHost()
+{
+    disconnect();
+}
+
 void SwdHost::invalidate()
 {
     select_ = kInvalidSelect;
@@ -71,13 +76,20 @@ HostStatus SwdHost::set_clock(uint32_t hz)
     if (hz == 0) {
         return HostStatus::InvalidArgument;
     }
-    probe_.set_clock(hz);
+    clock_hz_ = hz;
+    clock_configured_ = true;
+    if (probe_owned_) {
+        probe_.set_clock(hz);
+    }
     return HostStatus::Ok;
 }
 
 HostStatus SwdHost::set_swd_config(const SwdConfig &config)
 {
-    probe_.set_swd_config(config);
+    swd_config_ = config;
+    if (probe_owned_) {
+        probe_.set_swd_config(swd_config_);
+    }
     return HostStatus::Ok;
 }
 
@@ -89,13 +101,24 @@ void SwdHost::set_wait_policy(uint32_t retries, uint32_t budget_us)
 
 HostStatus SwdHost::connect()
 {
+    if (probe_owned_ || !probe_.try_acquire(this)) {
+        return HostStatus::Busy;
+    }
+    probe_owned_ = true;
     connected_ = false;
     idcode_ = 0;
     invalidate();
 
-    if (!probe_.init()) {
+    if (!probe_.init(this, true)) {
+        probe_.deinit(this);
+        probe_.release(this);
+        probe_owned_ = false;
         return HostStatus::NotInitialized;
     }
+    if (clock_configured_) {
+        probe_.set_clock(clock_hz_);
+    }
+    probe_.set_swd_config(swd_config_);
 
     probe_.swj_sequence(kLineResetBits, kLineReset);
     probe_.swj_sequence(kJtagToSwdBits, kJtagToSwd);
@@ -105,9 +128,11 @@ HostStatus SwdHost::connect()
     uint32_t idcode = 0;
     HostStatus status = read_dp(DP_IDCODE, idcode);
     if (status != HostStatus::Ok) {
+        disconnect();
         return HostStatus::NoTarget;
     }
     if ((idcode == 0) || (idcode == 0xFFFFFFFFu)) {
+        disconnect();
         return HostStatus::NoTarget;
     }
     idcode_ = idcode;
@@ -135,7 +160,11 @@ HostStatus SwdHost::connect()
 
 void SwdHost::disconnect()
 {
-    probe_.deinit();
+    if (probe_owned_) {
+        probe_.deinit(this);
+        probe_.release(this);
+        probe_owned_ = false;
+    }
     invalidate();
     connected_ = false;
 }
@@ -189,6 +218,9 @@ uint8_t SwdHost::transfer_retry(uint32_t request, uint32_t *data)
 
 HostStatus SwdHost::read_dp(uint8_t address, uint32_t &value)
 {
+    if (!probe_owned_) {
+        return HostStatus::NotInitialized;
+    }
     const uint8_t ack =
         transfer_retry(static_cast<uint32_t>(address & 0x0Cu) | DAP_TRANSFER_RnW, &value);
     if (ack == DAP_TRANSFER_OK) {
@@ -201,6 +233,9 @@ HostStatus SwdHost::read_dp(uint8_t address, uint32_t &value)
 
 HostStatus SwdHost::write_dp(uint8_t address, uint32_t value)
 {
+    if (!probe_owned_) {
+        return HostStatus::NotInitialized;
+    }
     const uint8_t offset = static_cast<uint8_t>(address & 0x0Cu);
     if ((offset == DP_SELECT) && (select_ == value)) {
         return HostStatus::Ok;
@@ -306,6 +341,9 @@ HostStatus SwdHost::is_halted(bool &halted)
 
 HostStatus SwdHost::wait_halted(uint32_t timeout_ms)
 {
+    if (!probe_owned_) {
+        return HostStatus::NotInitialized;
+    }
     const uint32_t budget = static_cast<uint32_t>(
         (static_cast<uint64_t>(timeout_ms) * probe_.timestamp_clock()) / 1000u);
     const uint32_t start = probe_.timestamp();
@@ -358,6 +396,9 @@ HostStatus SwdHost::resume_masked()
 
 HostStatus SwdHost::reset(bool pulse_reset_pin)
 {
+    if (!probe_owned_) {
+        return HostStatus::NotInitialized;
+    }
     if (pulse_reset_pin) {
         probe_.reset_target();
     } else {
@@ -423,6 +464,9 @@ HostStatus SwdHost::read_memory(uint32_t address, uint8_t *data, size_t size)
     if ((data == nullptr) && (size != 0)) {
         return HostStatus::InvalidArgument;
     }
+    if (!probe_owned_) {
+        return HostStatus::NotInitialized;
+    }
 
     // Bytes in front of the first word boundary come from one aligned read.
     if (((address & 3u) != 0u) && (size != 0)) {
@@ -487,6 +531,9 @@ HostStatus SwdHost::write_memory(uint32_t address, const uint8_t *data, size_t s
 {
     if ((data == nullptr) && (size != 0)) {
         return HostStatus::InvalidArgument;
+    }
+    if (!probe_owned_) {
+        return HostStatus::NotInitialized;
     }
 
     // Leading partial word: keep the bytes that are already there.

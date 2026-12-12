@@ -76,10 +76,6 @@ esp_err_t rts_link_start_task(void)
 {
     read_serial();
 
-    if (!s_probe.init()) {
-        ESP_LOGE(kTag, "probe init failed");
-    }
-
     ESP_LOGI(kTag, "CMSIS-DAP ready (%s, SWCLK=%d, SWDIO=%d, nRESET=%d, serial=%s)",
              kSwdImpl, DAP_SWCLK_PIN, DAP_SWDIO_PIN, DAP_NRST_PIN, s_serial);
 

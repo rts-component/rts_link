@@ -68,16 +68,157 @@ Dap::Dap(Probe &probe, const DapInfo &info)
     setup();
 }
 
+Dap::~Dap()
+{
+    if (probe_owned_) {
+        probe_.deinit(this);
+        probe_.release(this);
+    }
+}
+
 void Dap::setup()
 {
+    if (probe_owned_) {
+        probe_.deinit(this);
+        probe_.release(this);
+        probe_owned_ = false;
+    }
     debug_port_ = DAP_PORT_DISABLED;
     retry_count_ = 100;
     match_retry_ = 0;
     match_mask_ = 0;
     last_timestamp_ = 0;
+    clock_hz_ = 0;
+    clock_configured_ = false;
     swd_config_ = SwdConfig{};
     abort_ = false;
-    probe_.set_swd_config(swd_config_);
+}
+
+bool Dap::command_uses_probe(uint8_t command) const
+{
+    switch (command) {
+    case ID_DAP_WriteABORT:
+    case ID_DAP_Delay:
+    case ID_DAP_ResetTarget:
+    case ID_DAP_SWJ_Pins:
+    case ID_DAP_SWJ_Clock:
+    case ID_DAP_SWJ_Sequence:
+    case ID_DAP_SWD_Configure:
+    case ID_DAP_SWD_Sequence:
+    case ID_DAP_TransferConfigure:
+        return true;
+    case ID_DAP_Transfer:
+    case ID_DAP_TransferBlock:
+        return debug_port_ == DAP_PORT_SWD;
+    default:
+        return false;
+    }
+}
+
+uint32_t Dap::probe_busy_response(uint8_t command, const uint8_t *req,
+                                  uint8_t *resp) const
+{
+    uint32_t request_length = 0;
+    uint32_t response_length = 1;
+    resp[0] = DAP_ERROR;
+
+    switch (command) {
+    case ID_DAP_WriteABORT:
+        request_length = 4;
+        break;
+    case ID_DAP_Delay:
+        request_length = 2;
+        break;
+    case ID_DAP_ResetTarget:
+        response_length = 2;
+        resp[1] = 0;
+        break;
+    case ID_DAP_SWJ_Pins:
+        request_length = 6;
+        // SWJ_Pins has no status byte to report that the Probe is busy.
+        resp[0] = 0;
+        break;
+    case ID_DAP_SWJ_Clock:
+        request_length = 4;
+        break;
+    case ID_DAP_SWJ_Sequence: {
+        uint32_t count = req[0];
+        if (count == 0) {
+            count = 256;
+        }
+        request_length = 1u + ((count + 7u) >> 3);
+        break;
+    }
+    case ID_DAP_SWD_Configure:
+        request_length = 1;
+        break;
+    case ID_DAP_SWD_Sequence: {
+        const uint32_t sequence_count = req[0];
+        const uint8_t *sequence = req + 1;
+        request_length = 1;
+        for (uint32_t i = 0; i < sequence_count; ++i) {
+            const uint32_t info = *sequence++;
+            uint32_t bits = info & SWD_SEQUENCE_CLK;
+            if (bits == 0) {
+                bits = 64;
+            }
+            const uint32_t bytes = (bits + 7u) >> 3;
+            ++request_length;
+            if ((info & SWD_SEQUENCE_DIN) != 0) {
+                response_length += bytes;
+            } else {
+                sequence += bytes;
+                request_length += bytes;
+            }
+        }
+        break;
+    }
+    case ID_DAP_TransferConfigure:
+        request_length = 5;
+        break;
+    case ID_DAP_Transfer: {
+        const uint32_t count = req[1];
+        const uint8_t *transfer = req + 2;
+        request_length = 2;
+        for (uint32_t i = 0; i < count; ++i) {
+            const uint8_t value = *transfer++;
+            ++request_length;
+            if ((value & DAP_TRANSFER_RnW) != 0) {
+                if ((value & DAP_TRANSFER_MATCH_VALUE) != 0) {
+                    transfer += 4;
+                    request_length += 4;
+                }
+            } else {
+                transfer += 4;
+                request_length += 4;
+            }
+        }
+        response_length = 2;
+        resp[0] = 0;
+        resp[1] = DAP_TRANSFER_ERROR;
+        break;
+    }
+    case ID_DAP_TransferBlock: {
+        const uint32_t count = static_cast<uint32_t>(req[1]) |
+                               (static_cast<uint32_t>(req[2]) << 8);
+        const uint8_t transfer = req[3];
+        request_length = 4;
+        if ((transfer & DAP_TRANSFER_RnW) == 0) {
+            request_length += count * 4u;
+        }
+        response_length = 3;
+        resp[0] = 0;
+        resp[1] = 0;
+        resp[2] = DAP_TRANSFER_ERROR;
+        break;
+    }
+    default:
+        break;
+    }
+    if ((command == ID_DAP_SWD_Sequence) && (response_length > 1)) {
+        std::memset(resp + 1, 0, response_length - 1);
+    }
+    return (request_length << 16) | response_length;
 }
 
 uint32_t Dap::info(uint8_t id, uint8_t *out)
@@ -136,11 +277,34 @@ uint32_t Dap::connect(const uint8_t *req, uint8_t *resp)
         port = DAP_PORT_SWD;
     }
 
-    if (port == DAP_PORT_SWD) {
-        debug_port_ = DAP_PORT_SWD;
-        probe_.init();
-    } else {
+    if (port != DAP_PORT_SWD) {
+        if (probe_owned_) {
+            probe_.deinit(this);
+            probe_.release(this);
+            probe_owned_ = false;
+        }
         port = DAP_PORT_DISABLED;
+        debug_port_ = DAP_PORT_DISABLED;
+    } else if (probe_owned_) {
+        debug_port_ = DAP_PORT_SWD;
+    } else if (!probe_.try_acquire(this)) {
+        port = DAP_PORT_DISABLED;
+        debug_port_ = DAP_PORT_DISABLED;
+    } else {
+        probe_owned_ = true;
+        if (!probe_.init(this, true)) {
+            probe_.deinit(this);
+            probe_.release(this);
+            probe_owned_ = false;
+            port = DAP_PORT_DISABLED;
+            debug_port_ = DAP_PORT_DISABLED;
+        } else {
+            probe_.set_swd_config(swd_config_);
+            if (clock_configured_) {
+                probe_.set_clock(clock_hz_);
+            }
+            debug_port_ = DAP_PORT_SWD;
+        }
     }
 
     resp[0] = port;
@@ -150,7 +314,11 @@ uint32_t Dap::connect(const uint8_t *req, uint8_t *resp)
 uint32_t Dap::disconnect(uint8_t *resp)
 {
     debug_port_ = DAP_PORT_DISABLED;
-    probe_.deinit();
+    if (probe_owned_) {
+        probe_.deinit(this);
+        probe_.release(this);
+        probe_owned_ = false;
+    }
     resp[0] = DAP_OK;
     return 1;
 }
@@ -216,6 +384,8 @@ uint32_t Dap::swj_clock(const uint8_t *req, uint8_t *resp)
         resp[0] = DAP_ERROR;
         return 1;
     }
+    clock_hz_ = hz;
+    clock_configured_ = true;
     probe_.set_clock(hz);
     resp[0] = DAP_OK;
     return 1;
@@ -637,6 +807,21 @@ uint32_t Dap::process_command(const uint8_t *request, uint8_t *response)
     uint8_t *resp = response + 1;
     uint32_t num;
 
+    bool temporary_probe_lease = false;
+    if (!probe_owned_ && command_uses_probe(command)) {
+        if (!probe_.try_acquire(this)) {
+            num = probe_busy_response(command, req, resp);
+            return (1u << 16) + 1u + num;
+        }
+        temporary_probe_lease = true;
+        if (!probe_.init(this)) {
+            probe_.deinit(this);
+            probe_.release(this);
+            num = probe_busy_response(command, req, resp);
+            return (1u << 16) + 1u + num;
+        }
+    }
+
     switch (command) {
     case ID_DAP_Info:
         num = info(req[0], resp + 1);
@@ -699,6 +884,9 @@ uint32_t Dap::process_command(const uint8_t *request, uint8_t *response)
         return (1u << 16) | 1u;
     }
 
+    if (temporary_probe_lease) {
+        probe_.release(this);
+    }
     return (1u << 16) + 1u + num;
 }
 

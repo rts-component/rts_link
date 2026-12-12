@@ -204,11 +204,10 @@ int run_hardware_suite(rtslink::Probe &probe)
     const int failures = UNITY_END();
     g_host = nullptr;
 
-    // Leave the target and the pins the way the application expects them.
+    // Leave the target running and release the probe session.
     host.resume();
     host.reset(true);
     host.disconnect();
-    probe.init();
 
     return failures;
 }

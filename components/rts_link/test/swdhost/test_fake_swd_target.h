@@ -77,13 +77,13 @@ public:
     void set_word(uint32_t address, uint32_t value) { words_[address & ~3u] = value; }
 
     // --- Probe interface --------------------------------------------------
-    bool init() override
+    bool init_impl() override
     {
         ++init_calls_;
         return init_succeeds_;
     }
 
-    void deinit() override { ++deinit_calls_; }
+    void deinit_impl() override { ++deinit_calls_; }
 
     void set_clock(uint32_t hz) override { clock_hz_ = hz; }
 

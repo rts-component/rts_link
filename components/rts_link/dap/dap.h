@@ -19,6 +19,10 @@ struct DapInfo {
 class Dap {
 public:
     explicit Dap(Probe &probe, const DapInfo &info = DapInfo());
+    ~Dap();
+
+    Dap(const Dap &) = delete;
+    Dap &operator=(const Dap &) = delete;
 
     void setup();
 
@@ -56,6 +60,8 @@ private:
 
     uint8_t swd_transfer(uint32_t request, uint32_t *data);
     uint8_t swd_transfer_retry(uint32_t request, uint32_t *data);
+    bool command_uses_probe(uint8_t command) const;
+    uint32_t probe_busy_response(uint8_t command, const uint8_t *req, uint8_t *resp) const;
 
     Probe &probe_;
     const DapInfo info_;
@@ -65,7 +71,10 @@ private:
     uint16_t match_retry_ = 0;
     uint32_t match_mask_ = 0;
     uint32_t last_timestamp_ = 0;
+    uint32_t clock_hz_ = 0;
     SwdConfig swd_config_;
+    bool clock_configured_ = false;
+    bool probe_owned_ = false;
     volatile bool abort_ = false;
 };
 
