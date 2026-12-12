@@ -18,16 +18,18 @@ rts_link 是用 C++ 重新实现的 DAPLink 调试器固件，核心目标是**�
 ```text
 usb    传输层  收发原始报文：CMSIS-DAP v2 / HID / CDC / WebUSB
   ↓
-dap    核心层  CMSIS-DAP 命令解析、SWD/JTAG 时序组装、DP/AP 访问、FLM 烧写、RTT 内存读写
+dap    核心层  CMSIS-DAP 命令解析、SWD 控制命令、DP/AP 访问、FLM 烧写、RTT 内存读写
   ↓
-probe  硬件层  SWCLK/SWDIO 电平与采样、复位、延时、UART、时间戳
+probe  接口层  可移植 SWD 协议逻辑 + 硬件 IO 抽象（SWCLK/SWDIO、复位、延时、时间戳）
 ```
 
 | 层 | 职责 | 移植方式 |
 | --- | --- | --- |
 | usb | 只搬运报文，不解析协议 | 换协议栈（CherryUSB / TinyUSB / ST USB / libusb）只改这一层 |
 | dap | DAPLink 的全部逻辑，与平台无关 | 不需要改 |
-| probe | 引脚级时序与片上外设 | 新平台、新板子只实现一个 probe |
+| probe | 基类实现 SWD 序列/传输；平台实现引脚 IO 与片上外设 | 新平台、新板子实现 Probe 的硬件 IO 虚接口 |
+
+`Probe` 基类用非虚方法实现 SWJ 序列、SWD 序列与 SWD transfer；端口只需实现 SWCLK 输出、SWDIO 输出/方向/采样、每半周期延时等硬件操作。当前 ESP32 固件启用 GPIO bit-bang 后端。
 
 脱机烧录（脚本里调 `flash()`）走另一条路径，不经过 usb 层：`Flasher → SwdHost → Probe`。
 `Probe` 同时提供独占租用：CMSIS-DAP 与 `SwdHost` 在各自会话期间互斥访问同一个 probe；未取得租用的一方不能初始化、释放或驱动 SWD 线路。
@@ -58,11 +60,11 @@ components/rts_link/
 │   ├── flm.*             Keil FLM 算法解析
 │   └── elf.* / hex.*     固件文件解析
 ├── portable/             平台无关接口
-│   ├── probe.h           硬件抽象接口
+│   ├── probe.h           Probe 接口与 SWD 协议实现
+│   ├── probe.cpp
 │   └── usb_transport.h   USB 传输抽象接口
 ├── port/esp32/           移植层（换平台只改这里）
-│   ├── probe_esp32.*       位翻转 + `GPIO.out_w1ts` 写引脚（默认）
-│   ├── probe_esp32_dedic.* 位翻转 + dedicated GPIO 单指令写引脚（独立文件）
+│   ├── probe_esp32.*       GPIO bit-bang 硬件 IO 实现
 │   ├── usb_cherryusb.*     CherryUSB 实现 CMSIS-DAP v2 + CDC 控制台
 │   ├── rts_link_task.*     rts_link 移植入口：rts_link_start_task()（probe + DAP + USB + 任务）
 │   ├── cdc_console.h       CDC 控制台收发接口（读/写/DTR）

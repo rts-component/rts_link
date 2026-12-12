@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 #include "unity.h"
 
@@ -66,6 +67,38 @@ void test_connect_starts_the_line_properly()
     // Two line resets (before and after the switch) plus the JTAG-to-SWD code.
     TEST_ASSERT_GREATER_OR_EQUAL_UINT32(112, target.line_reset_bits());
     TEST_ASSERT_TRUE(target.switch_was_jtag_to_swd());
+}
+
+void test_probe_swd_input_sequence_packs_partial_byte_lsb_first()
+{
+    rsttest::FakeSwdTarget target;
+    const std::vector<uint8_t> input_bits = {1, 0, 1, 1, 0, 0, 1, 0, 1};
+    uint8_t output[2] = {};
+    target.set_read_bits(input_bits);
+
+    target.swd_sequence(rtslink::SWD_SEQUENCE_DIN | 9u, nullptr, output);
+
+    TEST_ASSERT_EQUAL_HEX8(0x4Du, output[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x01u, output[1]);
+}
+
+void test_probe_set_pins_uses_select_mask()
+{
+    rsttest::FakeSwdTarget target;
+    target.swdio_set_output(false);
+    target.set_pins(0, (1u << rtslink::DAP_SWJ_SWCLK_TCK) |
+                           (1u << rtslink::DAP_SWJ_nRESET));
+
+    TEST_ASSERT_FALSE(target.swclk_level());
+    TEST_ASSERT_FALSE(target.nreset_level());
+    TEST_ASSERT_FALSE(target.swdio_output());
+
+    target.set_pins(1u << rtslink::DAP_SWJ_SWDIO_TMS,
+                    1u << rtslink::DAP_SWJ_SWDIO_TMS);
+    TEST_ASSERT_TRUE(target.swdio_output());
+    TEST_ASSERT_TRUE(target.swdio_level());
+    TEST_ASSERT_FALSE(target.swclk_level());
+    TEST_ASSERT_FALSE(target.nreset_level());
 }
 
 void test_connect_without_target()
@@ -558,6 +591,8 @@ int swdhost_run_fake_target_tests()
     UNITY_BEGIN();
     RUN_TEST(test_connect_reports_idcode);
     RUN_TEST(test_connect_starts_the_line_properly);
+    RUN_TEST(test_probe_swd_input_sequence_packs_partial_byte_lsb_first);
+    RUN_TEST(test_probe_set_pins_uses_select_mask);
     RUN_TEST(test_connect_without_target);
     RUN_TEST(test_connect_rejects_useless_idcode);
     RUN_TEST(test_connect_fails_when_probe_refuses);

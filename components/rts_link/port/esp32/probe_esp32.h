@@ -2,7 +2,6 @@
 
 #include <cstdint>
 
-#include "esp_attr.h"
 #include "soc/gpio_struct.h"
 
 #include "probe.h"
@@ -23,11 +22,12 @@ public:
     explicit Esp32Probe(const Esp32ProbeConfig &config = Esp32ProbeConfig());
 
     void set_clock(uint32_t hz) override;
-    void set_swd_config(const SwdConfig &config) override;
-    void swj_sequence(uint32_t count, const uint8_t *data) override;
-    void swd_sequence(uint32_t info, const uint8_t *swdo, uint8_t *swdi) override;
-    uint8_t swd_transfer(uint32_t request, uint32_t *data) override;
-    void set_pins(uint8_t value, uint8_t select) override;
+    void swclk_write(bool high) override;
+    void swdio_write(bool high) override;
+    void swdio_set_output(bool enabled) override;
+    bool swdio_read() override;
+    void delay_clock() override;
+    void write_nreset(bool high) override;
     uint8_t read_pins() override;
     void reset_target() override;
     void delay_us(uint32_t us) override;
@@ -38,8 +38,7 @@ private:
     bool init_impl() override;
     void deinit_impl() override;
 
-    // GPIO helpers for the cold paths (init / set_pins / read_pins). The hot
-    // bit-bang loops have their own copies inside probe_esp32.cpp.
+    // GPIO helpers for initialization and direct pin commands.
     __attribute__((always_inline)) inline static void gpio_out_hi(uint32_t mask) { GPIO.out_w1ts = mask; }
     __attribute__((always_inline)) inline static void gpio_out_lo(uint32_t mask) { GPIO.out_w1tc = mask; }
     __attribute__((always_inline)) inline static void gpio_dir_hi(uint32_t mask) { GPIO.enable_w1ts = mask; }
@@ -76,7 +75,6 @@ private:
     uint32_t swdio_mask_ = 0;
     uint32_t nrst_mask_ = 0;
 
-    SwdConfig swd_config_;
     uint32_t delay_units_ = 1;
     uint32_t clock_hz_ = 0;
     bool initialized_ = false;

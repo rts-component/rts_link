@@ -6,8 +6,8 @@ idf_component_register(
         "flasher/flasher.cpp"
         "flasher/flm.cpp"
         "flasher/hex.cpp"
+        "portable/probe.cpp"
         "port/esp32/probe_esp32.cpp"
-        "port/esp32/probe_esp32_dedic.cpp"
         "port/esp32/cdc_console_hooks.c"
         "port/esp32/rts_link_task.cpp"
         "port/esp32/usb_cherryusb.cpp"
@@ -18,8 +18,6 @@ idf_component_register(
         "port/esp32"
     REQUIRES
         "cherry-embedded__cherryusb"
-        # probe_esp32_dedic.h includes driver/dedic_gpio.h, and the probe
-        # headers are part of this component's public interface.
         esp_driver_gpio
     PRIV_REQUIRES
         efuse

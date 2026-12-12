@@ -1,19 +1,5 @@
 menu "RTS-Link"
 
-    choice RTS_LINK_SWD_IMPL
-        prompt "SWD waveform generator"
-        default RTS_LINK_SWD_IMPL_BITBANG
-        help
-            Which probe implementation is instantiated. The two live in separate
-            source files (probe_esp32.* and probe_esp32_dedic.*) so tuning one
-            never touches the other.
-
-        config RTS_LINK_SWD_IMPL_BITBANG
-            bool "GPIO.out_w1ts / out_w1tc (~10 MHz, any pin)"
-        config RTS_LINK_SWD_IMPL_DEDIC
-            bool "Dedicated GPIO (CPU-local ee.*gpio_out instructions)"
-    endchoice
-
     config RTS_LINK_SWCLK_GPIO
         int "SWCLK GPIO number"
         range 0 48

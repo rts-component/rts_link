@@ -46,6 +46,12 @@ public:
     void set_power_ack(bool ack) { power_ack_ = ack; }
     void set_sticky_error(bool set) { sticky_error_ = set; }
     void set_init_succeeds(bool value) { init_succeeds_ = value; }
+    void set_read_bits(const std::vector<uint8_t> &bits)
+    {
+        rx_bits_ = bits;
+        rx_bit_index_ = 0;
+        manual_read_ = true;
+    }
 
     // --- observations -----------------------------------------------------
     uint32_t dp_select_writes() const { return dp_select_writes_; }
@@ -66,7 +72,11 @@ public:
     uint32_t init_calls() const { return init_calls_; }
     uint32_t deinit_calls() const { return deinit_calls_; }
     uint32_t clock_hz() const { return clock_hz_; }
-    const rtslink::SwdConfig &swd_config() const { return swd_config_; }
+    bool swclk_level() const { return swclk_high_; }
+    bool swdio_output() const { return swdio_output_; }
+    bool swdio_level() const { return swdio_level_; }
+    bool nreset_level() const { return nreset_level_; }
+    const rtslink::SwdConfig &swd_config() const { return rtslink::Probe::swd_config(); }
 
     // --- target memory ----------------------------------------------------
     uint32_t word(uint32_t address) const
@@ -87,61 +97,79 @@ public:
 
     void set_clock(uint32_t hz) override { clock_hz_ = hz; }
 
-    void set_swd_config(const rtslink::SwdConfig &config) override { swd_config_ = config; }
-
-    void swj_sequence(uint32_t count, const uint8_t *data) override
+    void swclk_write(bool high) override
     {
-        bool all_ones = true;
-        uint16_t pattern = 0;
-        for (uint32_t i = 0; i < count; ++i) {
-            const uint32_t bit = (data[i / 8] >> (i % 8)) & 1u;
-            if (bit == 0) {
-                all_ones = false;
+        if (high && !swclk_high_ && swdio_output_) {
+            const uint8_t bit = swdio_level_ ? 1u : 0u;
+            if (pending_write_payload_) {
+                tx_bits_.push_back(bit);
+                if (tx_bits_.size() == 33) {
+                    uint32_t value = 0;
+                    uint32_t parity = 0;
+                    for (uint32_t i = 0; i < 32; ++i) {
+                        value |= static_cast<uint32_t>(tx_bits_[i]) << i;
+                        parity += tx_bits_[i];
+                    }
+                    if (((parity ^ tx_bits_[32]) & 1u) == 0) {
+                        access_pending_write(value);
+                    }
+                    tx_bits_.clear();
+                    pending_write_payload_ = false;
+                }
+            } else {
+                tx_bits_.push_back(bit);
+                if (tx_bits_.size() > 64) {
+                    tx_bits_.erase(tx_bits_.begin());
+                }
             }
-            if (i < 16) {
-                pattern |= static_cast<uint16_t>(bit << i);
+            rolling_bits_ = static_cast<uint16_t>((rolling_bits_ >> 1) | (bit << 15));
+            if (rolling_bits_ == 0xE79E) {
+                switch_bits_ += 16;
+                switch_was_jtag_to_swd_ = true;
+            }
+            if (bit != 0) {
+                ++high_run_;
+            } else {
+                if (high_run_ >= 50) {
+                    line_reset_bits_ += high_run_;
+                }
+                high_run_ = 0;
             }
         }
-        if (all_ones) {
-            line_reset_bits_ += count;
-        }
-        if (count == 16) {
-            switch_bits_ += count;
-            switch_was_jtag_to_swd_ = (pattern == 0xE79E);
-        }
+        swclk_high_ = high;
     }
 
-    void swd_sequence(uint32_t info, const uint8_t *swdo, uint8_t *swdi) override
+    void swdio_write(bool high) override { swdio_level_ = high; }
+    void swdio_set_output(bool enabled) override
     {
-        (void)info;
-        (void)swdo;
-        if (swdi != nullptr) {
-            swdi[0] = 0;
+        if (swdio_output_ && !enabled) {
+            if (high_run_ >= 50) {
+                line_reset_bits_ += high_run_;
+            }
+            high_run_ = 0;
+            if (!manual_read_) {
+                begin_transfer();
+            }
         }
+        swdio_output_ = enabled;
     }
 
-    uint8_t swd_transfer(uint32_t request, uint32_t *data) override
+    bool swdio_read() override
     {
-        ++transfers_;
-        if (silent_) {
-            return 0; // no ACK at all: a protocol error for the caller
+        if (rx_bit_index_ >= rx_bits_.size()) {
+            manual_read_ = false;
+            return true;
         }
-        if (wait_left_ != 0) {
-            --wait_left_;
-            return rtslink::DAP_TRANSFER_WAIT;
+        const bool bit = rx_bits_[rx_bit_index_++] != 0;
+        if (rx_bit_index_ == rx_bits_.size()) {
+            manual_read_ = false;
         }
-
-        const bool is_ap = (request & rtslink::DAP_TRANSFER_APnDP) != 0;
-        const bool is_read = (request & rtslink::DAP_TRANSFER_RnW) != 0;
-        const uint8_t offset = static_cast<uint8_t>(request & 0x0Cu);
-        return is_ap ? access_ap(offset, is_read, data) : access_dp(offset, is_read, data);
+        return bit;
     }
 
-    void set_pins(uint8_t value, uint8_t select) override
-    {
-        (void)value;
-        (void)select;
-    }
+    void delay_clock() override {}
+
+    void write_nreset(bool high) override { nreset_level_ = high; }
 
     uint8_t read_pins() override { return 0; }
 
@@ -157,6 +185,80 @@ public:
     uint32_t timestamp_clock() const override { return 1000000u; }
 
 private:
+    void begin_transfer()
+    {
+        if (tx_bits_.size() < 8) {
+            tx_bits_.clear();
+            rx_bits_.clear();
+            rx_bit_index_ = 0;
+            return;
+        }
+
+        const size_t start = tx_bits_.size() - 8;
+        uint32_t packet = 0;
+        for (uint32_t i = 0; i < 8; ++i) {
+            packet |= static_cast<uint32_t>(tx_bits_[start + i]) << i;
+        }
+        tx_bits_.clear();
+        rx_bits_.clear();
+        rx_bit_index_ = 0;
+
+        const uint32_t request = (packet >> 1) & 0x0Fu;
+        const uint32_t request_parity =
+            ((request >> 0) & 1u) + ((request >> 1) & 1u) +
+            ((request >> 2) & 1u) + ((request >> 3) & 1u);
+        if ((packet & 1u) == 0 || ((packet >> 6) & 1u) != 0 ||
+            ((packet >> 7) & 1u) == 0 || ((packet >> 5) & 1u) != (request_parity & 1u)) {
+            return;
+        }
+
+        ++transfers_;
+        const bool is_ap = (request & rtslink::DAP_TRANSFER_APnDP) != 0;
+        const bool is_read = (request & rtslink::DAP_TRANSFER_RnW) != 0;
+        const uint8_t offset = static_cast<uint8_t>(request & 0x0Cu);
+        uint32_t value = 0;
+        uint8_t ack = rtslink::DAP_TRANSFER_OK;
+        if (silent_) {
+            ack = 0;
+        } else if (wait_left_ != 0) {
+            --wait_left_;
+            ack = rtslink::DAP_TRANSFER_WAIT;
+        } else if (is_ap && fault_next_ap_) {
+            fault_next_ap_ = false;
+            sticky_error_ = true;
+            ack = rtslink::DAP_TRANSFER_FAULT;
+        } else if (is_read) {
+            ack = is_ap ? access_ap(offset, true, &value) : access_dp(offset, true, &value);
+        } else {
+            pending_write_request_ = request;
+            pending_write_payload_ = true;
+        }
+
+        for (uint32_t i = 0; i < 3; ++i) {
+            rx_bits_.push_back(static_cast<uint8_t>((ack >> i) & 1u));
+        }
+        if (ack == rtslink::DAP_TRANSFER_OK && is_read) {
+            uint32_t parity = 0;
+            for (uint32_t i = 0; i < 32; ++i) {
+                const uint8_t bit = static_cast<uint8_t>((value >> i) & 1u);
+                rx_bits_.push_back(bit);
+                parity += bit;
+            }
+            rx_bits_.push_back(static_cast<uint8_t>(parity & 1u));
+        }
+    }
+
+    void access_pending_write(uint32_t value)
+    {
+        const bool is_ap = (pending_write_request_ & rtslink::DAP_TRANSFER_APnDP) != 0;
+        const uint8_t offset = static_cast<uint8_t>(pending_write_request_ & 0x0Cu);
+        if (is_ap) {
+            access_ap(offset, false, &value);
+        } else {
+            access_dp(offset, false, &value);
+        }
+    }
+
     uint8_t access_dp(uint8_t offset, bool is_read, uint32_t *data)
     {
         const uint32_t value = (is_read || (data == nullptr)) ? 0u : *data;
@@ -357,7 +459,18 @@ private:
     bool silent_ = false;
     bool init_succeeds_ = true;
     uint32_t clock_hz_ = 0;
-    rtslink::SwdConfig swd_config_;
+    bool swclk_high_ = false;
+    bool swdio_output_ = true;
+    bool swdio_level_ = true;
+    bool nreset_level_ = true;
+    bool manual_read_ = false;
+    bool pending_write_payload_ = false;
+    uint32_t pending_write_request_ = 0;
+    uint32_t high_run_ = 0;
+    uint16_t rolling_bits_ = 0;
+    std::vector<uint8_t> tx_bits_;
+    std::vector<uint8_t> rx_bits_;
+    size_t rx_bit_index_ = 0;
 
     // DP / AP state
     uint32_t dp_select_ = 0;

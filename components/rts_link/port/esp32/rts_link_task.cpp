@@ -18,7 +18,6 @@
 #include "dap.h"
 #include "dap_config.h"
 #include "probe_esp32.h"
-#include "probe_esp32_dedic.h"
 #include "swdhost.h"
 #include "usb_cherryusb.h"
 #include "usb_transport.h"
@@ -32,15 +31,8 @@ constexpr uint32_t kTaskStack = 4 * 1024;
 constexpr UBaseType_t kTaskPriority = 5;
 constexpr BaseType_t kTaskCore = 0;
 
-// Two independent implementations; the Kconfig choice only picks which one is
-// instantiated. Both are compiled, so a bug in one never hides in the other.
-#if CONFIG_RTS_LINK_SWD_IMPL_DEDIC
-rtslink::Esp32ProbeDedic s_probe;
-constexpr const char *kSwdImpl = "dedicated-gpio";
-#else
 rtslink::Esp32Probe s_probe;
 constexpr const char *kSwdImpl = "gpio-bitbang";
-#endif
 
 rtslink::Dap s_dap(s_probe);
 rtslink::SwdHost s_host(s_probe);
