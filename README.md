@@ -57,8 +57,10 @@ components/rts_link/
 │   └── swdhost.*         调试口访问层：只依赖 Probe，脱机烧录用
 ├── flasher/              脱机烧录
 │   ├── flasher.*         擦除 / 编程 / 校验 / 复位流程
+│   ├── firmware_image.*  HEX / ELF 固件读取（ELF 流式读取）
 │   ├── flm.*             Keil FLM 算法解析
-│   └── elf.* / hex.*     固件文件解析
+│   ├── elf.*             ELF 文件解析
+│   └── hex.*             Intel HEX 文件解析
 ├── portable/             平台无关接口
 │   ├── probe.h           Probe 接口与 SWD 协议实现
 │   └── probe.cpp

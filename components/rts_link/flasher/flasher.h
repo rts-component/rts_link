@@ -26,6 +26,7 @@ enum class Error : uint8_t {
         VerifyFailed,
         OutOfMemory,
         Cancelled,
+        UninitFailed,
     };
 
     enum class Phase : uint8_t {

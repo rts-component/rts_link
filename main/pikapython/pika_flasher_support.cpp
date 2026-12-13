@@ -88,6 +88,7 @@ const char *error_name(rtslink::Error error)
     case rtslink::Error::VerifyFailed: return "verify-failed";
     case rtslink::Error::OutOfMemory: return "out-of-memory";
     case rtslink::Error::Cancelled: return "cancelled";
+    case rtslink::Error::UninitFailed: return "uninit-failed";
     }
     return "?";
 }

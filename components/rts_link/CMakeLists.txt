@@ -3,6 +3,7 @@ idf_component_register(
         "dap/dap.cpp"
         "dap/swdhost.cpp"
         "flasher/elf.cpp"
+        "flasher/firmware_image.cpp"
         "flasher/flasher.cpp"
         "flasher/flm.cpp"
         "flasher/hex.cpp"

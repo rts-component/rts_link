@@ -1,9 +1,8 @@
 #include "flasher.h"
 
 #include "swdhost.h"
-#include "elf.h"
 #include "flm.h"
-#include "hex.h"
+#include "firmware_image.h"
 
 #include <esp_log.h>
 
@@ -14,7 +13,6 @@
 #include <cstring>
 #include <memory>
 #include <new>
-#include <vector>
 
 namespace rtslink {
 namespace {
@@ -41,80 +39,6 @@ constexpr uint32_t kAlgoVerifyTimeoutMs = 5000;
 // A fragmented .hex can carry dozens of blocks; the log only needs a sample.
 constexpr size_t kImageRegionsLogged = 8;
 
-class FirmwareSource {
-public:
-    virtual ~FirmwareSource() = default;
-
-    virtual size_t region_count() const = 0;
-    virtual uint32_t region_address(size_t index) const = 0;
-    virtual uint32_t region_size(size_t index) const = 0;
-
-    // Reads up to `length` bytes of region `index`. Returns bytes read.
-    virtual size_t read(size_t index, uint32_t offset, uint8_t *buffer,
-                        size_t length) const = 0;
-
-    size_t total_size() const
-    {
-        size_t total = 0;
-        for (size_t i = 0; i < region_count(); ++i) total += region_size(i);
-        return total;
-    }
-};
-
-// Intel HEX has already been decoded into segments; the text file is gone.
-class HexSource : public FirmwareSource {
-public:
-    bool load(const char *path) { return parse_hex(path, segments_); }
-
-    size_t region_count() const override { return segments_.size(); }
-    uint32_t region_address(size_t index) const override
-    {
-        return segments_[index].address;
-    }
-    uint32_t region_size(size_t index) const override
-    {
-        return static_cast<uint32_t>(segments_[index].data.size());
-    }
-    size_t read(size_t index, uint32_t offset, uint8_t *buffer,
-                size_t length) const override
-    {
-        const std::vector<uint8_t> &data = segments_[index].data;
-        if (offset >= data.size()) return 0;
-        const size_t available = data.size() - offset;
-        const size_t wanted = (length < available) ? length : available;
-        std::memcpy(buffer, data.data() + offset, wanted);
-        return wanted;
-    }
-
-private:
-    std::vector<HexSegment> segments_;
-};
-
-// ELF (and its .axf spelling): the file stays open, only the segment table is
-// in RAM.
-class ElfSource : public FirmwareSource {
-public:
-    bool load(const char *path) { return image_.load(path); }
-
-    size_t region_count() const override { return image_.segments().size(); }
-    uint32_t region_address(size_t index) const override
-    {
-        return image_.segments()[index].address;
-    }
-    uint32_t region_size(size_t index) const override
-    {
-        return image_.segments()[index].size;
-    }
-    size_t read(size_t index, uint32_t offset, uint8_t *buffer,
-                size_t length) const override
-    {
-        return image_.read_segment(index, offset, buffer, length);
-    }
-
-private:
-    ElfImage image_;
-};
-
 // Both arguments of flash() are files with a fixed role, so the extension is
 // checked up front: passing them in the wrong order then fails with a clear
 // message instead of "cannot use firmware" pointing at the FLM.
@@ -134,9 +58,7 @@ bool flm_extension_supported(const char *path)
 
 bool firmware_extension_supported(const char *path)
 {
-    return has_extension(path, ".HEX", ".hex") ||
-           has_extension(path, ".ELF", ".elf") ||
-           has_extension(path, ".AXF", ".axf");
+    return FirmwareImage::supports(path);
 }
 
 uint32_t elapsed_ms(
@@ -398,6 +320,207 @@ uint32_t AlgorithmRunner::sector_size(uint32_t address) const
     return page_size_;
 }
 
+void set_failure(FlasherState &state, Phase phase, Error error)
+{
+    state.phase = phase;
+    state.error = error;
+}
+
+void update_elapsed(FlasherState &state,
+                    std::chrono::steady_clock::time_point started_at)
+{
+    state.elapsed_ms = elapsed_ms(
+        started_at, std::chrono::steady_clock::now());
+}
+
+void update_progress(FlasherState &state,
+                     std::chrono::steady_clock::time_point started_at,
+                     uint32_t from, uint32_t to, size_t completed, size_t total)
+{
+    state.progress = (total == 0) ? to :
+        static_cast<uint8_t>(from + (completed * (to - from)) / total);
+    update_elapsed(state, started_at);
+}
+
+bool load_inputs(const char *flm_path, const char *firmware_path,
+                 FlasherState &state, FlmImage &flm, FirmwareImage &source)
+{
+    if (flm_path == nullptr) {
+        set_failure(state, Phase::LoadingFlm, Error::FlmFileNotFound);
+        return false;
+    }
+
+    state.phase = Phase::LoadingFlm;
+    FILE *file = std::fopen(flm_path, "rb");
+    if (file == nullptr) {
+        set_failure(state, Phase::LoadingFlm, Error::FlmFileNotFound);
+        return false;
+    }
+    std::fclose(file);
+    if (!flm.load(flm_path)) {
+        set_failure(state, Phase::Parsing, Error::FlmParseFailed);
+        return false;
+    }
+
+    if (firmware_path == nullptr) {
+        set_failure(state, Phase::LoadingFirmware, Error::FirmwareFileNotFound);
+        return false;
+    }
+
+    state.phase = Phase::LoadingFirmware;
+    file = std::fopen(firmware_path, "rb");
+    if (file == nullptr) {
+        set_failure(state, Phase::LoadingFirmware, Error::FirmwareFileNotFound);
+        return false;
+    }
+    std::fclose(file);
+
+    state.phase = Phase::Parsing;
+    if (!source.load(firmware_path)) {
+        set_failure(state, Phase::Parsing, Error::FirmwareParseFailed);
+        return false;
+    }
+    return true;
+}
+
+bool erase_image(const FirmwareImage &source, AlgorithmRunner &algorithm,
+                 const std::atomic<bool> &cancel_requested, FlasherState &state,
+                 std::chrono::steady_clock::time_point started_at, size_t total)
+{
+    state.phase = Phase::Erasing;
+    for (size_t region = 0; region < source.region_count(); ++region) {
+        const uint32_t address = source.region_address(region);
+        const uint32_t size = source.region_size(region);
+
+        for (uint32_t done = 0; done < size; ) {
+            if (cancel_requested.load()) {
+                set_failure(state, Phase::Cancelled, Error::Cancelled);
+                return false;
+            }
+
+            const uint32_t current = address + done;
+            const uint32_t sector = algorithm.sector_start(current);
+            const uint32_t sector_length = algorithm.sector_size(current);
+            if (!algorithm.erase_sector(sector)) {
+                set_failure(state, Phase::Erasing, Error::EraseFailed);
+                return false;
+            }
+            done = (sector + sector_length) - address;
+            if (done > size) done = size;
+            update_progress(state, started_at, 0, 20, 0, total);
+        }
+    }
+    return true;
+}
+
+bool program_image(SwdHost &host, const FirmwareImage &source,
+                   AlgorithmRunner &algorithm,
+                   const std::atomic<bool> &cancel_requested, FlasherState &state,
+                   std::chrono::steady_clock::time_point started_at,
+                   uint8_t *page, size_t total)
+{
+    const uint32_t page_size = algorithm.page_size();
+    state.phase = Phase::Programming;
+    size_t completed = 0;
+    for (size_t region = 0; region < source.region_count(); ++region) {
+        const uint32_t address = source.region_address(region);
+        const uint32_t size = source.region_size(region);
+
+        for (uint32_t done = 0; done < size; done += page_size) {
+            if (cancel_requested.load()) {
+                set_failure(state, Phase::Cancelled, Error::Cancelled);
+                return false;
+            }
+
+            const size_t chunk = std::min<size_t>(page_size, size - done);
+            if (source.read(region, done, page, chunk) != chunk) {
+                set_failure(state, Phase::Programming, Error::FileReadFailed);
+                return false;
+            }
+            // The algorithm accepts full pages; pad the final partial page with
+            // erased-flash bytes.
+            if (chunk < page_size) {
+                std::memset(page + chunk, 0xFF, page_size - chunk);
+            }
+
+            if (host.write_memory(algorithm.buffer(), page, page_size) !=
+                HostStatus::Ok) {
+                set_failure(state, Phase::Programming, Error::CommunicationError);
+                return false;
+            }
+            if (!algorithm.program_page(address + done)) {
+                set_failure(state, Phase::Programming, Error::ProgramFailed);
+                return false;
+            }
+
+            completed += chunk;
+            update_progress(state, started_at, 20, 90, completed, total);
+        }
+    }
+    return true;
+}
+
+bool verify_image(SwdHost &host, const FirmwareImage &source,
+                  AlgorithmRunner &algorithm,
+                  const std::atomic<bool> &cancel_requested, FlasherState &state,
+                  std::chrono::steady_clock::time_point started_at,
+                  uint8_t *page, uint8_t *verify)
+{
+    const uint32_t page_size = algorithm.page_size();
+    const bool algorithm_verify = algorithm.supports_verify();
+    state.phase = Phase::Verifying;
+    // Prefer the FLM's verify routine; it can account for device-specific
+    // readback behavior such as ECC.
+    ESP_LOGI(kTag, "verify: %s",
+             algorithm_verify ? "flash algorithm Verify()" :
+                                "read-back compare (FLM has no Verify)");
+
+    for (size_t region = 0; region < source.region_count(); ++region) {
+        const uint32_t address = source.region_address(region);
+        const uint32_t size = source.region_size(region);
+
+        for (uint32_t done = 0; done < size; done += page_size) {
+            if (cancel_requested.load()) {
+                set_failure(state, Phase::Cancelled, Error::Cancelled);
+                return false;
+            }
+
+            const size_t chunk = std::min<size_t>(page_size, size - done);
+            if (source.read(region, done, page, chunk) != chunk) {
+                set_failure(state, Phase::Verifying, Error::FileReadFailed);
+                return false;
+            }
+
+            if (algorithm_verify) {
+                if (host.write_memory(algorithm.buffer(), page, chunk) !=
+                    HostStatus::Ok) {
+                    set_failure(state, Phase::Verifying, Error::CommunicationError);
+                    return false;
+                }
+                if (!algorithm.verify_page(address + done,
+                                           static_cast<uint32_t>(chunk))) {
+                    set_failure(state, Phase::Verifying, Error::VerifyFailed);
+                    return false;
+                }
+                continue;
+            }
+
+            if (host.read_memory(address + done, verify, chunk) !=
+                HostStatus::Ok) {
+                set_failure(state, Phase::Verifying, Error::CommunicationError);
+                return false;
+            }
+            if (std::memcmp(page, verify, chunk) != 0) {
+                set_failure(state, Phase::Verifying, Error::VerifyFailed);
+                return false;
+            }
+        }
+    }
+    state.progress = 90;
+    update_elapsed(state, started_at);
+    return true;
+}
+
 } // namespace
 
 Flasher::Flasher(SwdHost &host)
@@ -447,274 +570,97 @@ bool Flasher::start()
 {
     cancel_requested_.store(false);
     state_ = {};
-    const auto start_time = std::chrono::steady_clock::now();
-    auto finish = [&](Phase phase, Error error) {
-        state_.phase = phase;
-        state_.error = error;
-        state_.elapsed_ms = elapsed_ms(
-            start_time, std::chrono::steady_clock::now());
+    const auto started_at = std::chrono::steady_clock::now();
+    auto finish = [&](bool succeeded) {
+        if (succeeded) {
+            state_.progress = 100;
+            state_.phase = Phase::Completed;
+            state_.error = Error::None;
+        }
+        update_elapsed(state_, started_at);
+        return succeeded;
     };
 
-    if (flm_path_ == nullptr) {
-        finish(Phase::LoadingFlm, Error::FlmFileNotFound);
-        return false;
-    }
-
-    state_.phase = Phase::LoadingFlm;
-    FILE *flm = std::fopen(flm_path_, "rb");
-    if (flm == nullptr) {
-        finish(Phase::LoadingFlm, Error::FlmFileNotFound);
-        return false;
-    }
-    std::fclose(flm);
-    FlmImage flm_image;
-    if (!flm_image.load(flm_path_)) {
-        finish(Phase::Parsing, Error::FlmParseFailed);
-        return false;
-    }
-
-    if (firmware_path_ == nullptr) {
-        finish(Phase::LoadingFirmware, Error::FirmwareFileNotFound);
-        return false;
-    }
-
-    state_.phase = Phase::LoadingFirmware;
-    FILE *firmware = std::fopen(firmware_path_, "rb");
-    if (firmware == nullptr) {
-        finish(Phase::LoadingFirmware, Error::FirmwareFileNotFound);
-        return false;
-    }
-    std::fclose(firmware);
-
-    state_.phase = Phase::Parsing;
-    const size_t firmware_length = std::strlen(firmware_path_);
-    const bool is_hex =
-        firmware_length >= 4 &&
-        (std::strcmp(firmware_path_ + firmware_length - 4, ".hex") == 0 ||
-         std::strcmp(firmware_path_ + firmware_length - 4, ".HEX") == 0);
-
-    std::unique_ptr<FirmwareSource> source;
-    if (is_hex) {
-        auto hex = std::make_unique<HexSource>();
-        if (!hex->load(firmware_path_)) {
-            finish(Phase::Parsing, Error::FirmwareParseFailed);
-            return false;
-        }
-        source = std::move(hex);
-    } else {
-        auto elf = std::make_unique<ElfSource>();
-        if (!elf->load(firmware_path_)) {
-            finish(Phase::Parsing, Error::FirmwareParseFailed);
-            return false;
-        }
-        source = std::move(elf);
+    FlmImage flm;
+    FirmwareImage source;
+    if (!load_inputs(flm_path_, firmware_path_, state_, flm, source)) {
+        return finish(false);
     }
 
     state_.phase = Phase::Connecting;
     host_.set_clock(clock_hz_);
-    const HostStatus connect_status = host_.connect();
-    if (connect_status != HostStatus::Ok) {
-        finish(Phase::Connecting, Error::TargetNotConnected);
-        return false;
+    if (host_.connect() != HostStatus::Ok) {
+        set_failure(state_, Phase::Connecting, Error::TargetNotConnected);
+        return finish(false);
     }
 
-    AlgorithmRunner algorithm(host_, flm_image);
-    if (!algorithm.prepare() || !algorithm.init()) {
-        host_.disconnect();
-        finish(Phase::Connecting, Error::InitFailed);
-        return false;
-    }
-
-    // Parsed image summary: what is about to be erased and programmed. Worth a
-    // line per region, because it is the only place the file's real extent shows
-    // up (a .hex can carry any number of disjoint blocks).
-    const size_t total = source->total_size();
-    ESP_LOGI(kTag, "image: %u region(s), %u B",
-             static_cast<unsigned>(source->region_count()),
-             static_cast<unsigned>(total));
-    for (size_t region = 0;
-         (region < source->region_count()) && (region < kImageRegionsLogged);
-         ++region) {
-        ESP_LOGI(kTag, "  region[%u]: 0x%08X + %u", static_cast<unsigned>(region),
-                 static_cast<unsigned>(source->region_address(region)),
-                 static_cast<unsigned>(source->region_size(region)));
-    }
-
-    size_t completed = 0;
-    auto update_progress = [&](uint32_t from, uint32_t to) {
-        state_.progress = (total == 0) ? to :
-            static_cast<uint8_t>(from + (completed * (to - from)) / total);
-        state_.elapsed_ms = elapsed_ms(
-            start_time, std::chrono::steady_clock::now());
-    };
-
-    // Erase every sector the image touches. Walking the descriptor's sector
-    // table keeps non-uniform devices correct.
-    state_.phase = Phase::Erasing;
-    for (size_t region = 0; region < source->region_count(); ++region) {
-        const uint32_t address = source->region_address(region);
-        const uint32_t size = source->region_size(region);
-
-        for (uint32_t done = 0; done < size; ) {
-            if (cancel_requested_.load()) {
-                host_.disconnect();
-                finish(Phase::Cancelled, Error::Cancelled);
-                return false;
-            }
-
-            const uint32_t current = address + done;
-            const uint32_t sector = algorithm.sector_start(current);
-            const uint32_t sector_length = algorithm.sector_size(current);
-            if (!algorithm.erase_sector(sector)) {
-                host_.disconnect();
-                finish(Phase::Erasing, Error::EraseFailed);
-                return false;
-            }
-            done = (sector + sector_length) - address;
-            if (done > size) done = size;
-            completed = 0; // erase is reported separately from programming
-            update_progress(0, 20);
-        }
-    }
-
-    const uint32_t page_size = algorithm.page_size();
-    std::unique_ptr<uint8_t[]> page(new (std::nothrow) uint8_t[page_size]);
-    if (!page) {
-        host_.disconnect();
-        finish(Phase::Programming, Error::OutOfMemory);
-        return false;
-    }
-
-    // Verify with the algorithm when the FLM exports Verify(): it knows the
-    // device's own readback rules (ECC, blank/erase quirks), so it is the
-    // authoritative check. Only fall back to comparing bytes read over the debug
-    // port when the FLM has no Verify.
-    const bool algorithm_verify = algorithm.supports_verify();
-    // The read-back fallback needs a second page; the algorithm path reuses the
-    // staging buffer it already uploaded.
-    std::unique_ptr<uint8_t[]> verify;
-    if (!algorithm_verify) {
-        verify.reset(new (std::nothrow) uint8_t[page_size]);
-        if (!verify) {
-            host_.disconnect();
-            finish(Phase::Programming, Error::OutOfMemory);
+    AlgorithmRunner algorithm(host_, flm);
+    const bool succeeded = [&]() {
+        if (!algorithm.prepare() || !algorithm.init()) {
+            set_failure(state_, Phase::Connecting, Error::InitFailed);
             return false;
         }
-    }
 
-    state_.phase = Phase::Programming;
-    completed = 0;
-    for (size_t region = 0; region < source->region_count(); ++region) {
-        const uint32_t address = source->region_address(region);
-        const uint32_t size = source->region_size(region);
-
-        for (uint32_t done = 0; done < size; done += page_size) {
-            if (cancel_requested_.load()) {
-                host_.disconnect();
-                finish(Phase::Cancelled, Error::Cancelled);
-                return false;
-            }
-
-            const size_t chunk = std::min<size_t>(page_size, size - done);
-            if (source->read(region, done, page.get(), chunk) != chunk) {
-                host_.disconnect();
-                finish(Phase::Programming, Error::FileReadFailed);
-                return false;
-            }
-            // The algorithm always programs a full page; the tail of the last
-            // one lies in the sector that was erased above.
-            if (chunk < page_size) {
-                std::memset(page.get() + chunk, 0xFF, page_size - chunk);
-            }
-
-            if (host_.write_memory(algorithm.buffer(), page.get(), page_size) !=
-                HostStatus::Ok) {
-                host_.disconnect();
-                finish(Phase::Programming, Error::CommunicationError);
-                return false;
-            }
-            if (!algorithm.program_page(address + done)) {
-                host_.disconnect();
-                finish(Phase::Programming, Error::ProgramFailed);
-                return false;
-            }
-
-            completed += chunk;
-            update_progress(20, 90);
+        const size_t total = source.total_size();
+        ESP_LOGI(kTag, "image: %u region(s), %u B",
+                 static_cast<unsigned>(source.region_count()),
+                 static_cast<unsigned>(total));
+        for (size_t region = 0;
+             (region < source.region_count()) && (region < kImageRegionsLogged);
+             ++region) {
+            ESP_LOGI(kTag, "  region[%u]: 0x%08X + %u",
+                     static_cast<unsigned>(region),
+                     static_cast<unsigned>(source.region_address(region)),
+                     static_cast<unsigned>(source.region_size(region)));
         }
-    }
 
-    // Verify with the algorithm when the FLM exports Verify(): it knows the
-    // device's own readback rules (ECC, blank/erase quirks), so it is the
-    // authoritative check. Only fall back to comparing bytes read over the debug
-    // port when the FLM has no Verify.
-    state_.phase = Phase::Verifying;
-    ESP_LOGI(kTag, "verify: %s",
-             algorithm_verify ? "flash algorithm Verify()" :
-                                "read-back compare (FLM has no Verify)");
-    for (size_t region = 0; region < source->region_count(); ++region) {
-        const uint32_t address = source->region_address(region);
-        const uint32_t size = source->region_size(region);
+        if (!erase_image(source, algorithm, cancel_requested_, state_,
+                         started_at, total)) {
+            return false;
+        }
 
-        for (uint32_t done = 0; done < size; done += page_size) {
-            if (cancel_requested_.load()) {
-                host_.disconnect();
-                finish(Phase::Cancelled, Error::Cancelled);
-                return false;
-            }
+        const uint32_t page_size = algorithm.page_size();
+        std::unique_ptr<uint8_t[]> page(new (std::nothrow) uint8_t[page_size]);
+        if (!page) {
+            set_failure(state_, Phase::Programming, Error::OutOfMemory);
+            return false;
+        }
 
-            const size_t chunk = std::min<size_t>(page_size, size - done);
-            if (source->read(region, done, page.get(), chunk) != chunk) {
-                host_.disconnect();
-                finish(Phase::Verifying, Error::FileReadFailed);
-                return false;
-            }
-
-            if (algorithm_verify) {
-                if (host_.write_memory(algorithm.buffer(), page.get(), chunk) !=
-                    HostStatus::Ok) {
-                    host_.disconnect();
-                    finish(Phase::Verifying, Error::CommunicationError);
-                    return false;
-                }
-                if (!algorithm.verify_page(address + done,
-                                           static_cast<uint32_t>(chunk))) {
-                    host_.disconnect();
-                    finish(Phase::Verifying, Error::VerifyFailed);
-                    return false;
-                }
-                continue;
-            }
-
-            if (host_.read_memory(address + done, verify.get(), chunk) !=
-                HostStatus::Ok) {
-                host_.disconnect();
-                finish(Phase::Verifying, Error::CommunicationError);
-                return false;
-            }
-            if (std::memcmp(page.get(), verify.get(), chunk) != 0) {
-                host_.disconnect();
-                finish(Phase::Verifying, Error::VerifyFailed);
+        std::unique_ptr<uint8_t[]> verify;
+        if (!algorithm.supports_verify()) {
+            verify.reset(new (std::nothrow) uint8_t[page_size]);
+            if (!verify) {
+                set_failure(state_, Phase::Programming, Error::OutOfMemory);
                 return false;
             }
         }
-    }
 
-    state_.progress = 100;
+        if (!program_image(host_, source, algorithm, cancel_requested_, state_,
+                           started_at, page.get(), total) ||
+            !verify_image(host_, source, algorithm, cancel_requested_, state_,
+                          started_at, page.get(), verify.get())) {
+            return false;
+        }
 
-    // fnc = 3 tells the algorithm we are done; then let the target run.
-    state_.phase = Phase::Resetting;
-    algorithm.uninit();
-    host_.reset(true);
-    host_.resume();
+        state_.phase = Phase::Resetting;
+        // Always try to leave the target in a usable state, even if UnInit fails.
+        const bool uninit_ok = algorithm.uninit();
+        const HostStatus reset_status = host_.reset(true);
+        const HostStatus resume_status = host_.resume();
+        if (!uninit_ok) {
+            set_failure(state_, Phase::Resetting, Error::UninitFailed);
+            return false;
+        }
+        if ((reset_status != HostStatus::Ok) ||
+            (resume_status != HostStatus::Ok)) {
+            set_failure(state_, Phase::Resetting, Error::CommunicationError);
+            return false;
+        }
+        return true;
+    }();
+
     host_.disconnect();
-
-    state_.progress = 100;
-    state_.phase = Phase::Completed;
-    state_.error = Error::None;
-    state_.elapsed_ms = elapsed_ms(
-        start_time, std::chrono::steady_clock::now());
-    return true;
+    return finish(succeeded);
 }
 
 } // namespace rtslink
