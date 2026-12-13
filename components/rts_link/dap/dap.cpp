@@ -239,8 +239,7 @@ uint32_t Dap::info(uint8_t id, uint8_t *out)
         out[0] = (1u << 0) | (1u << 4) | (1u << 5);
         return 1;
     case DAP_ID_TIMESTAMP_CLOCK: {
-        const uint32_t clock = probe_.timestamp_clock();
-        put32(out, clock);
+        put32(out, 1000u);
         return 4;
     }
     case DAP_ID_PACKET_COUNT:
@@ -359,15 +358,10 @@ uint32_t Dap::swj_pins(const uint8_t *req, uint8_t *resp)
         if (wait_us > 3000000u) {
             wait_us = 3000000u;
         }
-        const uint32_t clock = probe_.timestamp_clock();
-        uint32_t wait_ticks = static_cast<uint32_t>(
-            (static_cast<uint64_t>(wait_us) * clock) / 1000000u);
-        if (wait_ticks == 0) {
-            wait_ticks = 1;
-        }
-        const uint32_t start = probe_.timestamp();
+        uint32_t wait_ticks = (wait_us + 999u) / 1000u;
+        const uint32_t start = probe_.time_tick_ms();
         while (((probe_.read_pins() ^ value) & select) != 0) {
-            if (static_cast<uint32_t>(probe_.timestamp() - start) >= wait_ticks) {
+            if (static_cast<uint32_t>(probe_.time_tick_ms() - start) >= wait_ticks) {
                 break;
             }
         }
@@ -473,7 +467,7 @@ uint8_t Dap::swd_transfer(uint32_t request, uint32_t *data)
 {
     const uint8_t ack = probe_.swd_transfer(request, data);
     if ((ack == DAP_TRANSFER_OK) && (request & DAP_TRANSFER_TIMESTAMP)) {
-        last_timestamp_ = probe_.timestamp();
+        last_timestamp_ = probe_.time_tick_ms();
     }
     return ack;
 }
@@ -492,11 +486,11 @@ uint8_t Dap::swd_transfer_retry(uint32_t request, uint32_t *data)
         return ack;
     }
 
-    // Probe timestamps are free running and wrap, so measure the elapsed time
+    // Probe millisecond ticks are free running and wrap, so measure the elapsed time
     // with unsigned arithmetic.
-    const uint32_t budget = static_cast<uint32_t>(
-        (static_cast<uint64_t>(kWaitBudgetUs) * probe_.timestamp_clock()) / 1000000u);
-    const uint32_t start = probe_.timestamp();
+    const uint32_t budget =
+        (kWaitBudgetUs / 1000u) + ((kWaitBudgetUs % 1000u) != 0u);
+    const uint32_t start = probe_.time_tick_ms();
     uint32_t retries = retry_count_;
 
     for (;;) {
@@ -506,7 +500,7 @@ uint8_t Dap::swd_transfer_retry(uint32_t request, uint32_t *data)
         }
         if (retries != 0) {
             retries--;
-        } else if (static_cast<uint32_t>(probe_.timestamp() - start) >= budget) {
+        } else if (static_cast<uint32_t>(probe_.time_tick_ms() - start) >= budget) {
             break;
         }
     }

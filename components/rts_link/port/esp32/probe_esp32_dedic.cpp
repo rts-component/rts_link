@@ -473,14 +473,9 @@ void Esp32ProbeDedic::delay_us(uint32_t us)
     esp_rom_delay_us(us);
 }
 
-uint32_t Esp32ProbeDedic::timestamp()
+uint32_t Esp32ProbeDedic::time_tick_ms()
 {
-    return static_cast<uint32_t>(esp_timer_get_time());
-}
-
-uint32_t Esp32ProbeDedic::timestamp_clock() const
-{
-    return DAP_TIMESTAMP_CLOCK;
+    return static_cast<uint32_t>(esp_timer_get_time() / 1000);
 }
 
 } // namespace rtslink

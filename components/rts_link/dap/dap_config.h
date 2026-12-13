@@ -15,10 +15,6 @@ namespace rtslink {
 #define DAP_PACKET_COUNT 4
 #endif
 
-#ifndef DAP_TIMESTAMP_CLOCK
-#define DAP_TIMESTAMP_CLOCK 1000000u
-#endif
-
 #ifndef DAP_VERSION
 #define DAP_VERSION "2.1.0"
 #endif

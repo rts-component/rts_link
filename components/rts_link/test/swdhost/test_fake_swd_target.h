@@ -181,8 +181,7 @@ public:
         delays_us_ += us;
     }
 
-    uint32_t timestamp() override { return transfers_ + 1u; }
-    uint32_t timestamp_clock() const override { return 1000000u; }
+    uint32_t time_tick_ms() override { return transfers_ + 1u; }
 
 private:
     void begin_transfer()

@@ -44,9 +44,8 @@ public:
     virtual void reset_target() = 0;
     virtual void delay_us(uint32_t us) = 0;
 
-    // Free running 32-bit counter running at timestamp_clock() Hz.
-    virtual uint32_t timestamp() = 0;
-    virtual uint32_t timestamp_clock() const = 0;
+    // Free running 32-bit millisecond counter.
+    virtual uint32_t time_tick_ms() = 0;
 
 protected:
     const SwdConfig &swd_config() const noexcept { return swd_config_; }

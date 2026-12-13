@@ -63,8 +63,7 @@ public:
     uint8_t read_pins() override;
     void reset_target() override;
     void delay_us(uint32_t us) override;
-    uint32_t timestamp() override;
-    uint32_t timestamp_clock() const override;
+    uint32_t time_tick_ms() override;
 
 private:
     bool init_impl() override;

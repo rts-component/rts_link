@@ -198,9 +198,9 @@ uint8_t SwdHost::transfer_retry(uint32_t request, uint32_t *data)
     // A target stalls its AHB bus while its flash controller is busy; that can
     // last much longer than any fixed retry count, so both a count and a
     // wall-clock budget have to run out before WAIT is reported as a failure.
-    const uint32_t budget = static_cast<uint32_t>(
-        (static_cast<uint64_t>(wait_budget_us_) * probe_.timestamp_clock()) / 1000000u);
-    const uint32_t start = probe_.timestamp();
+    const uint32_t budget =
+        (wait_budget_us_ / 1000u) + ((wait_budget_us_ % 1000u) != 0u);
+    const uint32_t start = probe_.time_tick_ms();
     uint32_t retries = wait_retries_;
 
     for (;;) {
@@ -210,7 +210,7 @@ uint8_t SwdHost::transfer_retry(uint32_t request, uint32_t *data)
         }
         if (retries != 0) {
             --retries;
-        } else if (static_cast<uint32_t>(probe_.timestamp() - start) >= budget) {
+        } else if (static_cast<uint32_t>(probe_.time_tick_ms() - start) >= budget) {
             return ack;
         }
     }
@@ -344,9 +344,8 @@ HostStatus SwdHost::wait_halted(uint32_t timeout_ms)
     if (!probe_owned_) {
         return HostStatus::NotInitialized;
     }
-    const uint32_t budget = static_cast<uint32_t>(
-        (static_cast<uint64_t>(timeout_ms) * probe_.timestamp_clock()) / 1000u);
-    const uint32_t start = probe_.timestamp();
+    const uint32_t budget = timeout_ms;
+    const uint32_t start = probe_.time_tick_ms();
 
     for (;;) {
         bool halted = false;
@@ -358,7 +357,7 @@ HostStatus SwdHost::wait_halted(uint32_t timeout_ms)
             probe_.delay_us(kHaltSettleUs);
             return HostStatus::Ok;
         }
-        if (static_cast<uint32_t>(probe_.timestamp() - start) >= budget) {
+        if (static_cast<uint32_t>(probe_.time_tick_ms() - start) >= budget) {
             return HostStatus::NotHalted;
         }
     }
