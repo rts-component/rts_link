@@ -10,7 +10,7 @@ class SwdHost;
 // Brings up everything rts_link needs on this board - probe, DAP core, USB
 // device - and starts the task that services host requests.
 //
-// UsbTransport::poll() blocks on the stack's request queue, so it cannot run in
+// UsbCherryUsb::poll() blocks on the stack's request queue, so it cannot run in
 // app_main: app_main only initialises and returns. There is no stop, the link
 // lives as long as the device.
 esp_err_t rts_link_start_task(void);

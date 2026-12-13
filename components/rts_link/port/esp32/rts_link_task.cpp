@@ -20,7 +20,6 @@
 #include "probe_esp32.h"
 #include "swdhost.h"
 #include "usb_cherryusb.h"
-#include "usb_transport.h"
 
 static const char *kTag = "rts_link";
 
@@ -53,7 +52,7 @@ void read_serial(void)
 
 void service_task(void *arg)
 {
-    auto *usb = static_cast<rtslink::UsbTransport *>(arg);
+    auto *usb = static_cast<rtslink::UsbCherryUsb *>(arg);
 
     for (;;) {
         usb->poll();

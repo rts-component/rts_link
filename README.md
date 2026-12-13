@@ -13,7 +13,7 @@ rts_link 是用 C++ 重新实现的 DAPLink 调试器固件，核心目标是**�
 
 ## 软件分层
 
-依赖单向、自上而下，每层只认识下一层的抽象接口（对应 C++ 抽象类 `UsbTransport` / `Dap` / `Probe`）：
+依赖单向、自上而下，每层只认识下一层的接口（USB 层直接调用 `Dap`，`Dap` 只依赖 `Probe`）：
 
 ```text
 usb    传输层  收发原始报文：CMSIS-DAP v2 / HID / CDC / WebUSB
@@ -61,8 +61,7 @@ components/rts_link/
 │   └── elf.* / hex.*     固件文件解析
 ├── portable/             平台无关接口
 │   ├── probe.h           Probe 接口与 SWD 协议实现
-│   ├── probe.cpp
-│   └── usb_transport.h   USB 传输抽象接口
+│   └── probe.cpp
 ├── port/esp32/           移植层（换平台只改这里）
 │   ├── probe_esp32.*       GPIO bit-bang 硬件 IO 实现
 │   ├── usb_cherryusb.*     CherryUSB 实现 CMSIS-DAP v2 + CDC 控制台
@@ -303,8 +302,8 @@ CDC 的数据面在 `usb_cherryusb.cpp`（中断里收包进 StreamBuffer，发�
 ## 移植约定
 
 - 新增芯片 / 板卡：只新增一个 `Probe` 实现
-- 更换 USB 协议栈：只新增一个 `UsbTransport` 实现
-- PC 端联调：`UsbTransport` 用 libusb，`Probe` 用假实现或经 GDB Remote 对接 J-Link，便于无硬件跑单元测试
+- 更换 USB 协议栈：只替换 `port/esp32/usb_cherryusb.*`，DAP 核心不感知 USB
+- PC 端联调：USB 报文直接交给 `Dap::process_command()`，`Probe` 用假实现或经 GDB Remote 对接 J-Link，便于无硬件跑单元测试
 
 ## 速度评估
 

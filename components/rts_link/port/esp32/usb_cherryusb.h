@@ -1,18 +1,19 @@
 ﻿#pragma once
 
-#include "usb_transport.h"
-
 namespace rtslink {
 
 class Dap;
 
 // CMSIS-DAP v2 (WinUSB bulk) transport implemented with CherryUSB.
-class UsbCherryUsb final : public UsbTransport {
+class UsbCherryUsb {
 public:
     explicit UsbCherryUsb(Dap &dap);
 
-    bool init() override;
-    void poll() override;
+    // Register descriptors and start the device stack.
+    bool init();
+
+    // Process pending DAP requests. Blocks briefly when the bus is idle.
+    void poll();
 
 private:
     Dap &dap_;
