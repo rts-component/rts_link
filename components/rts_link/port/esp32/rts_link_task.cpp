@@ -18,6 +18,7 @@
 #include "dap.h"
 #include "dap_config.h"
 #include "probe_esp32.h"
+#include "rts_link_usb.h"
 #include "swdhost.h"
 #include "usb_cherryusb.h"
 
@@ -103,3 +104,14 @@ SwdHost &rts_link_host()
 }
 
 } // namespace rtslink
+
+extern "C" esp_err_t rts_link_usb_detach(void)
+{
+    s_usb.deinit();
+    return ESP_OK;
+}
+
+extern "C" esp_err_t rts_link_usb_attach(void)
+{
+    return s_usb.init() ? ESP_OK : ESP_FAIL;
+}

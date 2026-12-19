@@ -12,6 +12,10 @@ public:
     // Register descriptors and start the device stack.
     bool init();
 
+    // Stop the device stack and release the USB peripheral so another device
+    // class (for example USB mass storage) can use it. init() re-starts DAP.
+    void deinit();
+
     // Process pending DAP requests. Blocks briefly when the bus is idle.
     void poll();
 

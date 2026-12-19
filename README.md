@@ -305,6 +305,17 @@ CDC 的数据面在 `usb_cherryusb.cpp`（中断里收包进 StreamBuffer，发�
 - 脚本死循环会一直占用 core 1（DAP 不受影响），只能复位设备才能拿回控制台。
 - 目前没有给脚本开放目标芯片访问接口（只能算数和用 `time`）；后续可以加一个 `rts` 模块，把 `mem.read32 / write32`、`flash.program` 暴露给脚本。
 
+## 界面 actions 与板级外设
+
+`main/actions/` 下的界面动作运行在 LVGL 任务中；应用层驱动与网络放在 `main/driver/`、`main/network/`、`main/sdcard/`，不依赖 `rts_link` 核心内部实现。
+
+- **WiFi**：`main/network/wifi_station.*` 负责 NVS / netif / event loop / STA 初始化，`action_wifi_setting.c` 调用 `wifi_station_set_new()`。WiFi 在 LVGL 显示缓冲分配之后再初始化（WiFi 驱动会占用大量内部 DMA 内存）。
+- **天气**：`action_weather_view.c` 在独立任务里执行 HTTP 请求，解析 `now.code` 并用 `weather_img[]` 做范围检查；未连接 WiFi 时直接显示 `No WiFi`，不阻塞 LVGL 任务。
+- **音乐**：`action_music.c` 通过 POSIX 目录 API 扫描 `/sdcard/music`（结合 `stat()` 判断文件类型，兼容 FAT `DT_UNKNOWN`），音频回调只更新状态和功放，LVGL 更新由 100 ms 定时器在 LVGL 线程里完成；`driver_audio_play.c` 只创建 TX I2S 通道并降低 DMA 缓冲占用，卸载时释放 codec / I2S / 音频任务资源。
+- **文件浏览器**：LVGL 启用 `LV_USE_FILE_EXPLORER`、`LV_USE_GIF` 与 POSIX 文件系统驱动（盘符 `A:`），`action_explorer.c` 打开 `A:/sdcard`；在根目录选择 `..` 时返回主界面。
+- **USB 磁盘**：`action_usb_disk.c` 通过 `main/driver/cherryUSB_msc.c` 临时将 USB 外设从 CMSIS-DAP/CDC 切换到 SD 卡大容量存储。进入前卸载 `/sdcard` FATFS 并重新以原始块模式初始化卡，退出时停止 MSC、重新挂载 `/sdcard` 并调用 `rts_link_usb_attach()` 恢复 DAP/CDC。
+- **LVGL 显示缓冲**：`main/lvgl_helper.c` 使用 30 行双缓冲，在保证 SPI 刷屏的同时给 WiFi、音频 DMA 和任务栈留出内部 RAM。
+
 ## 移植约定
 
 - 新增芯片 / 板卡：只新增一个 `Probe` 实现

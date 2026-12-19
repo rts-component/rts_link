@@ -12,6 +12,7 @@ set(app_sources
     "pikapython/pika_flasher_support.cpp"
     "pikapython/pika_fs_support.c"
     "pikapython/pika_support.c"
+    "network/wifi_station.c"
     "lvgl_helper.c"
 )
 
@@ -45,6 +46,7 @@ idf_component_register(
     INCLUDE_DIRS
         "."
         "sdcard"
+        "network"
         "pikapython"
         "driver"
         "ui"
@@ -56,6 +58,12 @@ idf_component_register(
         esp_driver_gpio
         esp_driver_i2c
         esp_driver_spi
+        esp_driver_i2s
+        esp_wifi
+        esp_netif
+        esp_event
+        nvs_flash
+        lwip
         fatfs
     PRIV_REQUIRES
         efuse

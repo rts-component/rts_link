@@ -229,6 +229,8 @@ uint32_t g_queue_generation = 0;
 
 Dap *g_dap = nullptr;
 SemaphoreHandle_t g_request_sem = nullptr;
+SemaphoreHandle_t g_usb_lock = nullptr;
+volatile bool g_usb_active = false;
 
 struct usbd_interface g_dap_interface;
 struct usbd_endpoint g_dap_out_ep;
@@ -615,6 +617,20 @@ UsbCherryUsb::UsbCherryUsb(Dap &dap)
 
 bool UsbCherryUsb::init()
 {
+    if (g_usb_lock == nullptr) {
+        g_usb_lock = xSemaphoreCreateMutex();
+        if (g_usb_lock == nullptr) {
+            return false;
+        }
+    }
+    if (xSemaphoreTake(g_usb_lock, portMAX_DELAY) != pdTRUE) {
+        return false;
+    }
+    if (g_usb_active) {
+        xSemaphoreGive(g_usb_lock);
+        return true;
+    }
+
     const DapInfo &info = dap_.info();
 
     g_dap = &dap_;
@@ -625,6 +641,7 @@ bool UsbCherryUsb::init()
     if (g_request_sem == nullptr) {
         g_request_sem = xSemaphoreCreateBinary();
         if (g_request_sem == nullptr) {
+            xSemaphoreGive(g_usb_lock);
             return false;
         }
     }
@@ -645,6 +662,7 @@ bool UsbCherryUsb::init()
         g_cdc_tx_done = xSemaphoreCreateBinary();
         if ((g_cdc_rx_ring == nullptr) || (g_cdc_tx_mutex == nullptr) ||
             (g_cdc_tx_done == nullptr)) {
+            xSemaphoreGive(g_usb_lock);
             return false;
         }
     }
@@ -670,19 +688,48 @@ bool UsbCherryUsb::init()
     usbd_add_endpoint(0, &g_cdc_in_ep);
 #endif
 
+    queue_reset();
+    xSemaphoreTake(g_request_sem, 0);
     if (usbd_initialize(0, ESP_USBD_BASE, usb_event_callback) != 0) {
+        xSemaphoreGive(g_usb_lock);
         return false;
     }
+    g_usb_active = true;
+    xSemaphoreGive(g_usb_lock);
     return true;
+}
+
+void UsbCherryUsb::deinit()
+{
+    if ((g_usb_lock == nullptr) || (xSemaphoreTake(g_usb_lock, portMAX_DELAY) != pdTRUE)) {
+        return;
+    }
+    if (g_usb_active) {
+        g_usb_active = false;
+        usbd_deinitialize(0);
+        queue_reset();
+        cdc_stop();
+        if (g_request_sem != nullptr) {
+            xSemaphoreTake(g_request_sem, 0);
+        }
+    }
+    xSemaphoreGive(g_usb_lock);
 }
 
 void UsbCherryUsb::poll()
 {
-    if (g_request_sem == nullptr) {
+    if ((g_request_sem == nullptr) || (g_usb_lock == nullptr)) {
         return;
     }
 
     if (xSemaphoreTake(g_request_sem, pdMS_TO_TICKS(20)) != pdTRUE) {
+        return;
+    }
+    if (xSemaphoreTake(g_usb_lock, portMAX_DELAY) != pdTRUE) {
+        return;
+    }
+    if (!g_usb_active) {
+        xSemaphoreGive(g_usb_lock);
         return;
     }
 
@@ -732,6 +779,7 @@ void UsbCherryUsb::poll()
     }
 
     start_next_response();
+    xSemaphoreGive(g_usb_lock);
 }
 
 } // namespace rtslink

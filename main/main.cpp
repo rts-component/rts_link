@@ -13,6 +13,7 @@
 #include "lvgl_helper.h"
 #include "driver_iic.h"
 #include "driver_pca9557.h"
+#include "wifi_station.h"
 
 #if CONFIG_RTS_LINK_SWDHOST_SELFTEST
 #include "test_swdhost_device.h"
@@ -82,6 +83,13 @@ extern "C" void app_main(void)
     driver_iic_init();
     pca9557_init();
     lvgl_helper();
+
+    // Bring up WiFi after LVGL has allocated its DMA draw buffers: the WiFi
+    // driver claims a large part of the internal DMA-capable heap at init.
+    const esp_err_t wifi_err = wifi_station_init();
+    if (wifi_err != ESP_OK) {
+        ESP_LOGW(kTag, "WiFi init failed: %s", esp_err_to_name(wifi_err));
+    }
 
      xTaskCreatePinnedToCore(lvgl_helper_eez_task, TASK_LVGL_EEZ_NAME, TASK_LVGL_EEZ_STACK_SIZE, NULL, TASK_LVGL_EEZ_PRIO, NULL,0);
 }

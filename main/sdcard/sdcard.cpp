@@ -1,4 +1,5 @@
 #include "sdcard.h"
+#include "sdcard_c.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -16,7 +17,17 @@ namespace {
 
 const char *kTag = "sdcard";
 constexpr const char *kMountPoint = "/sdcard";
-sdmmc_card_t *card = nullptr;
+
+enum class State {
+    kUnmounted,
+    kVfs,
+    kRaw,
+};
+
+sdmmc_card_t *s_card = nullptr;
+State state = State::kUnmounted;
+sdmmc_host_t raw_host{};
+bool raw_host_inited = false;
 
 #ifndef CONFIG_RTS_LINK_SDCARD_MAX_FREQ_KHZ
 #define CONFIG_RTS_LINK_SDCARD_MAX_FREQ_KHZ 20000
@@ -40,15 +51,15 @@ sdmmc_card_t *card = nullptr;
 #define CONFIG_RTS_LINK_SDCARD_PIN_D3 40
 #endif
 
-} // namespace
-
-bool SdCard::init()
+sdmmc_host_t make_host()
 {
-    if (card != nullptr) return true;
-
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     host.max_freq_khz = CONFIG_RTS_LINK_SDCARD_MAX_FREQ_KHZ;
+    return host;
+}
 
+sdmmc_slot_config_t make_slot()
+{
     sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
 #if CONFIG_RTS_LINK_SDCARD_BUS_WIDTH_4
     slot.width = 4;
@@ -67,19 +78,64 @@ bool SdCard::init()
     slot.d3 = static_cast<gpio_num_t>(CONFIG_RTS_LINK_SDCARD_PIN_D3);
 #endif
 #endif
+    return slot;
+}
+
+void host_deinit(sdmmc_host_t &host)
+{
+#ifdef SDMMC_HOST_FLAG_DEINIT_ARG
+    if (host.flags & SDMMC_HOST_FLAG_DEINIT_ARG) {
+        if (host.deinit_p != nullptr) {
+            host.deinit_p(host.slot);
+        }
+        return;
+    }
+#endif
+    if (host.deinit != nullptr) {
+        host.deinit();
+    }
+}
+
+void release_raw_card()
+{
+    if (s_card != nullptr) {
+        sdmmc_card_deinit(s_card);
+        std::free(s_card);
+        s_card = nullptr;
+    }
+    if (raw_host_inited) {
+        host_deinit(raw_host);
+        raw_host_inited = false;
+    }
+    state = State::kUnmounted;
+}
+
+} // namespace
+
+bool SdCard::init()
+{
+    if (state == State::kVfs) return true;
+    if (state == State::kRaw) {
+        ESP_LOGW(kTag, "card is currently used by USB mass storage");
+        return false;
+    }
+
+    sdmmc_host_t host = make_host();
+    sdmmc_slot_config_t slot = make_slot();
 
     esp_vfs_fat_mount_config_t mount_config = VFS_FAT_MOUNT_DEFAULT_CONFIG();
     mount_config.max_files = 5;
 
     const esp_err_t result = esp_vfs_fat_sdmmc_mount(
-        kMountPoint, &host, &slot, &mount_config, &card);
+        kMountPoint, &host, &slot, &mount_config, &s_card);
     if (result != ESP_OK) {
         ESP_LOGE(kTag, "SD card mount failed: %s", esp_err_to_name(result));
-        card = nullptr;
+        s_card = nullptr;
         return false;
     }
+    state = State::kVfs;
 
-    sdmmc_card_print_info(stdout, card);
+    sdmmc_card_print_info(stdout, s_card);
     ESP_LOGI(kTag, "mounted at %s", kMountPoint);
 
     char readme_path[64];
@@ -104,6 +160,73 @@ bool SdCard::init()
         std::fclose(readme);
     }
     return true;
+}
+
+bool SdCard::enter_usb_mode()
+{
+    if (state == State::kRaw) return true;
+
+    if (state == State::kVfs) {
+        if (s_card == nullptr) {
+            return false;
+        }
+        const esp_err_t err = esp_vfs_fat_sdcard_unmount(kMountPoint, s_card);
+        if (err != ESP_OK) {
+            ESP_LOGE(kTag, "unmount for USB failed: %s", esp_err_to_name(err));
+            return false;
+        }
+        s_card = nullptr;
+        state = State::kUnmounted;
+    }
+
+    sdmmc_host_t host = make_host();
+    sdmmc_slot_config_t slot = make_slot();
+
+    esp_err_t err = host.init();
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "host init failed: %s", esp_err_to_name(err));
+        return false;
+    }
+
+    err = sdmmc_host_init_slot(host.slot, &slot);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "slot init failed: %s", esp_err_to_name(err));
+        host_deinit(host);
+        return false;
+    }
+
+    sdmmc_card_t *raw = static_cast<sdmmc_card_t *>(std::calloc(1, sizeof(sdmmc_card_t)));
+    if (raw == nullptr) {
+        host_deinit(host);
+        return false;
+    }
+
+    err = sdmmc_card_init(&host, raw);
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "raw card init failed: %s", esp_err_to_name(err));
+        std::free(raw);
+        host_deinit(host);
+        return false;
+    }
+
+    s_card = raw;
+    raw_host = host;
+    raw_host_inited = true;
+    state = State::kRaw;
+    return true;
+}
+
+bool SdCard::exit_usb_mode()
+{
+    if (state == State::kRaw) {
+        release_raw_card();
+    }
+    return init();
+}
+
+sdmmc_card_t *SdCard::card()
+{
+    return (state == State::kRaw) ? s_card : nullptr;
 }
 
 bool SdCard::self_test()
@@ -176,9 +299,30 @@ bool SdCard::self_test()
 
 void SdCard::deinit()
 {
-    if (card == nullptr) return;
-    esp_vfs_fat_sdcard_unmount(kMountPoint, card);
-    card = nullptr;
+    if (state == State::kVfs) {
+        if (s_card != nullptr) {
+            esp_vfs_fat_sdcard_unmount(kMountPoint, s_card);
+            s_card = nullptr;
+        }
+        state = State::kUnmounted;
+    } else if (state == State::kRaw) {
+        release_raw_card();
+    }
 }
 
 } // namespace app
+
+extern "C" bool sdcard_c_enter_usb_mode(void)
+{
+    return app::SdCard::enter_usb_mode();
+}
+
+extern "C" bool sdcard_c_exit_usb_mode(void)
+{
+    return app::SdCard::exit_usb_mode();
+}
+
+extern "C" void *sdcard_c_get_card(void)
+{
+    return app::SdCard::card();
+}
