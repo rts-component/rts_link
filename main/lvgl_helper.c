@@ -11,6 +11,7 @@
 #include "driver/i2c_master.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
+#include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_io_i2c.h"
 #include "esp_lcd_panel_vendor.h"
@@ -19,6 +20,7 @@
 #include "driver_iic.h"
 #include "driver_pca9557.h"
 #include "esp_lcd_touch_ft5x06.h"
+#include "src/draw/lv_draw_buf_private.h"
 #include "ui.h"
 
 /* LCD size */
@@ -54,6 +56,58 @@ static esp_lcd_touch_handle_t touch_handle = NULL;
 /* LVGL display and touch */
 static lv_display_t *lvgl_disp = NULL;
 static lv_indev_t *lvgl_touch_indev = NULL;
+
+static void *lvgl_draw_buf_malloc(size_t size, lv_color_format_t color_format)
+{
+    (void)color_format;
+    size_t alloc_size = size + LV_DRAW_BUF_ALIGN - 1;
+    uint32_t caps = alloc_size > 64 * 1024
+                        ? (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
+                        : (MALLOC_CAP_DEFAULT | MALLOC_CAP_8BIT);
+    void *buf = heap_caps_malloc(alloc_size, caps);
+    if(buf == NULL && (caps & MALLOC_CAP_SPIRAM) == 0)
+    {
+        buf = heap_caps_malloc(alloc_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+    return buf;
+}
+
+static void lvgl_draw_buf_free(void *buf)
+{
+    if(buf != NULL)
+    {
+        heap_caps_free(buf);
+    }
+}
+
+static void lvgl_draw_buf_init_psram_fallback(void)
+{
+    lv_draw_buf_handlers_t *handlers = lv_draw_buf_get_handlers();
+    handlers->buf_malloc_cb = lvgl_draw_buf_malloc;
+    handlers->buf_free_cb = lvgl_draw_buf_free;
+}
+
+#define LVGL_PSRAM_POOL_COUNT 4
+#define LVGL_PSRAM_POOL_SIZE  (64 * 1024)
+
+static void lvgl_mem_init_psram_pools(void)
+{
+    for(int i = 0; i < LVGL_PSRAM_POOL_COUNT; i++)
+    {
+        void *pool = heap_caps_malloc(LVGL_PSRAM_POOL_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if(pool == NULL)
+        {
+            ESP_LOGW(TAG, "cannot allocate LVGL PSRAM pool %d", i);
+            break;
+        }
+        if(lv_mem_add_pool(pool, LVGL_PSRAM_POOL_SIZE) == NULL)
+        {
+            ESP_LOGW(TAG, "cannot add LVGL PSRAM pool %d", i);
+            heap_caps_free(pool);
+            break;
+        }
+    }
+}
 
 static esp_err_t app_lcd_init(void)
 {
@@ -214,6 +268,8 @@ void lvgl_helper(void)
     /* Show LVGL objects */
     lvgl_port_lock(0);
 
+    lvgl_draw_buf_init_psram_fallback();
+    lvgl_mem_init_psram_pools();
     ui_init();
 
     lvgl_port_unlock();

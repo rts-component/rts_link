@@ -35,8 +35,25 @@ void action_usb_disk_loaded(lv_event_t *e)
     lv_obj_t *obj = lv_event_get_target(e);
 #if LV_USE_GIF
     lv_obj_t *gif_obj = lv_gif_create(obj);
-    lv_gif_set_src(gif_obj, &img_file_transfer_320x240);
-    lv_obj_center(gif_obj);
+    if(gif_obj != NULL)
+    {
+        lv_gif_set_color_format(gif_obj, LV_COLOR_FORMAT_RGB565);
+        lv_gif_set_src(gif_obj, &img_file_transfer_320x240);
+        if(lv_gif_is_loaded(gif_obj))
+        {
+            lv_gif_set_loop_count(gif_obj, 0);
+            ESP_LOGI(TAG, "GIF loaded");
+        }
+        else
+        {
+            ESP_LOGE(TAG, "cannot load transfer GIF");
+        }
+        lv_obj_center(gif_obj);
+    }
+    else
+    {
+        ESP_LOGE(TAG, "cannot create GIF widget");
+    }
 #else
     lv_obj_t *img_obj = lv_image_create(obj);
     lv_image_set_src(img_obj, &img_file_transfer_320x240);

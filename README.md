@@ -314,7 +314,7 @@ CDC 的数据面在 `usb_cherryusb.cpp`（中断里收包进 StreamBuffer，发�
 - **音乐**：`action_music.c` 通过 POSIX 目录 API 扫描 `/sdcard/music`（结合 `stat()` 判断文件类型，兼容 FAT `DT_UNKNOWN`），音频回调只更新状态和功放，LVGL 更新由 100 ms 定时器在 LVGL 线程里完成；`driver_audio_play.c` 只创建 TX I2S 通道并降低 DMA 缓冲占用，卸载时释放 codec / I2S / 音频任务资源。
 - **文件浏览器**：LVGL 启用 `LV_USE_FILE_EXPLORER`、`LV_USE_GIF` 与 POSIX 文件系统驱动（盘符 `A:`），`action_explorer.c` 打开 `A:/sdcard`；在根目录选择 `..` 时返回主界面。
 - **USB 磁盘**：`action_usb_disk.c` 通过 `main/driver/cherryUSB_msc.c` 临时将 USB 外设从 CMSIS-DAP/CDC 切换到 SD 卡大容量存储。进入前卸载 `/sdcard` FATFS 并重新以原始块模式初始化卡，退出时停止 MSC、重新挂载 `/sdcard` 并调用 `rts_link_usb_attach()` 恢复 DAP/CDC。
-- **LVGL 显示缓冲**：`main/lvgl_helper.c` 使用 30 行双缓冲，在保证 SPI 刷屏的同时给 WiFi、音频 DMA 和任务栈留出内部 RAM。
+- **LVGL 显示缓冲**：`main/lvgl_helper.c` 使用 30 行双缓冲，在保证 SPI 刷屏的同时给 WiFi、音频 DMA 和任务栈留出内部 RAM。LVGL 堆额外补充 4 个 64 KB 的 PSRAM 池（用于 GIF 控件对象等动态分配），图像 draw buffer 走 `heap_caps` 分配（超过 64 KB 时优先 PSRAM，例如 320×240 GIF 解码缓冲）。
 
 ## 移植约定
 
