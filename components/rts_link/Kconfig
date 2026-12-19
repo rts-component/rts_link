@@ -2,25 +2,28 @@ menu "RTS-Link"
 
     config RTS_LINK_SWCLK_GPIO
         int "SWCLK GPIO number"
-        range 0 48
+        range 0 31
         default 10
         help
-            GPIO connected to the target SWCLK line.
+            GPIO connected to the target SWCLK line. The bit-banged probe uses
+            the GPIO 0..31 output registers, so higher pins are not supported.
 
     config RTS_LINK_SWDIO_GPIO
         int "SWDIO GPIO number"
-        range 0 48
+        range 0 31
         default 11
         help
-            GPIO connected to the target SWDIO line (bidirectional).
+            GPIO connected to the target SWDIO line (bidirectional). Only
+            GPIO 0..31 are supported.
 
     config RTS_LINK_NRST_GPIO
         int "nRESET GPIO number (-1 when not connected)"
-        range -1 48
+        range -1 31
         default 2
         help
             GPIO connected to the target nRESET line. Set to -1 when the
-            hardware does not route nRESET to the debugger.
+            hardware does not route nRESET to the debugger; reset requests
+            then fall back to SYSRESETREQ.
 
     config RTS_LINK_DEFAULT_CLOCK_HZ
         int "Default SWD clock (Hz)"
@@ -42,9 +45,20 @@ menu "RTS-Link"
         default y
         help
             Adds a second USB function to the composite device: a CDC-ACM
-            serial port that runs the PikaPython interpreter and REPL. The
-            CMSIS-DAP function keeps working, the host simply sees one more COM
-            port. Turn this off to save the interpreter's flash and RAM.
+            serial port carrying the PikaPython REPL. The CMSIS-DAP function
+            keeps working, the host simply sees one more COM port. Turning
+            this off removes the CDC interfaces from the USB descriptors and
+            stops building the REPL task; the interpreter itself is still
+            linked for the device UI.
+
+    config RTS_LINK_SWDHOST_SELFTEST
+        bool "Build the SwdHost fake + hardware self-test (hosttest())"
+        default n
+        help
+            Compiles test_swdhost.cpp and test_swdhost_device.cpp into the
+            firmware and registers hosttest() on the script console. The
+            hardware suite borrows target RAM and resets the target at the end,
+            so leave it off for normal firmware.
 
     menu "SD/TF card"
         config RTS_LINK_SDCARD_ENABLE

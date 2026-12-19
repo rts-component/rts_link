@@ -131,6 +131,8 @@ Flasher ──→ SwdHost ──→ Probe ──→ SWCLK / SWDIO
 `SwdHost` 负责：会话建立（线复位 → JTAG→SWD → 读 IDCODE → DP 上电 → 清 sticky error）、时钟与 SWD 配置、DP/AP 访问（SELECT 缓存、AP 写后读 RDBUFF 收尾）、`halt`/`resume`/`wait_halted`、core 寄存器读写、32 位与流式内存读写（非对齐首尾做读改写）。
 `connect()` 会先申请 `Probe` 的独占租用，成功后再初始化硬件；如果 CMSIS-DAP 正持有 probe，会返回 `HostStatus::Busy`。时钟和 SWD 配置可在连接前设定，并在取得租用后应用。`disconnect()` 只释放当前 `SwdHost` 自己持有的 probe。
 
+烧录前通过 `DEMCR.VC_CORERESET` + `SYSRESETREQ` 做 reset-and-halt，让核心停在复位向量、不运行目标应用（也就不启动应用里的看门狗）；没有接 nRESET 线的板卡同样有效。事件结束（包括失败/取消）会尝试 `UnInit`、复位并恢复运行。最后一页的填充值取自 FLM 的 `valEmpty`，算法超时取 `FlashDevice` 声明值与下限的较大值。
+
 烧录流程的校验阶段**优先用 FLM 自带的 `Verify()`**（Keil `FlashOS.h` 里的可选入口，参数 `Verify(adr, sz, buf)`，返回 0 表示一致）：它由芯片自己的算法读回，能覆盖 ECC、读回特殊行为等情况。只有 FLM 没有导出 `Verify` 时才回退成「经调试口读回再逐字节比较」。`flminfo()` 会在控制台写明这个 FLM 有没有 `Verify`，`flash()` 期间 UART 日志也会写明实际用的路径：
 
 ```text
@@ -240,16 +242,18 @@ lvgl_port_unlock();
 
 `test/swdhost/` 用 Unity 写（IDF 自带），**同一份源码跑在两个地方**：
 
-- **PC**：不接硬件，全部跑在假目标上。
+- **PC**：不接硬件，全部跑在假目标上；另有 `rts_link_parser_tests` 直接解析 `components/rts_link/test/` 里的 FLM/HEX 文件。
 
   ```powershell
   cmake -S components/rts_link/test/swdhost -B build/swdhost_tests -G Ninja `
         -DUNITY_DIR="$env:IDF_PATH/components/unity"
   cmake --build build/swdhost_tests
-  build/swdhost_tests/swd_host_tests.exe   # 或 ctest
+  build/swdhost_tests/swd_host_tests.exe       # SwdHost / DAP 假目标用例
+  build/swdhost_tests/rts_link_parser_tests.exe # FLM / ELF / HEX 解析用例
+  # 或 ctest --test-dir build/swdhost_tests --output-on-failure
   ```
 
-- **设备**：控制台执行 `hosttest()`，先跑同一批假目标用例，再用真实目标跑 9 个硬件用例（halt/resume、core 寄存器、跨 1 KiB 窗口的 1032 字节 RAM 往返、重连等），最后一行是结论：
+- **设备**：需要先打开 `menuconfig → RTS-Link → Build the SwdHost fake + hardware self-test (hosttest())`（`CONFIG_RTS_LINK_SWDHOST_SELFTEST`），编译后在控制台执行 `hosttest()`，先跑同一批假目标用例，再用真实目标跑 9 个硬件用例（halt/resume、core 寄存器、跨 1 KiB 窗口的 1032 字节 RAM 往返、重连等），最后一行是结论：
 
   ```text
   hosttest: fake=0 hardware=0 failure(s) -> PASS
@@ -264,7 +268,7 @@ lvgl_port_unlock();
 - 打开端口（DTR 有效）后才启动解释器，所以开机 banner 和 `>>>` 提示符不会丢。
 - REPL 跑在独立任务（core 1，优先级 2，16 KB 栈），`app_main` 里的 `g_usb.poll()` 完全不受影响：脚本里写 `while True: pass` 死循环时，pyOCD / Keil 仍然能正常下载调试（已实测）。
 - 行编辑完全交给 PikaPython 自带的 `pikaPythonShell()`：回显、退格、历史、Tab、方向键、`:` 块、超长行提示都是它负责的，平台层只负责从 CDC 取字节。
-- 编译开关：`menuconfig → RTS-Link → PikaPython REPL on a CDC-ACM serial port`（`CONFIG_RTS_LINK_CONSOLE_ENABLE`，默认开）。关掉后 USB 描述符里不再有 CDC 接口，也不再链接解释器。
+- 编译开关：`menuconfig → RTS-Link → PikaPython REPL on a CDC-ACM serial port`（`CONFIG_RTS_LINK_CONSOLE_ENABLE`，默认开）。关掉后 USB 描述符里不再有 CDC 接口，也不再编译 REPL 任务（解释器本身仍会为界面功能链接）。
 - 控制台内置 `version()`：打印 `PikaPython v1.14.0 (2026/07/18 17:18:19)` 并返回 `'1.14.0'`；`help('modules')` 列出已编译进固件的模块。这两个命令里，`version()` 是启动时用 `class_defineMethod()` 挂到根对象上的（PikaPython 没有脚本可见的版本接口，生成出来的绑定表也不能改）。
 
 ### 平台层

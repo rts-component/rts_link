@@ -1,4 +1,4 @@
-// Unit tests for rtslink::SwdHost, driven against FakeSwdTarget.
+﻿// Unit tests for rtslink::SwdHost, driven against FakeSwdTarget.
 //
 // Unity is used so exactly these cases run in both places:
 //   * on the PC: components/rts_link/test/swdhost CMake project;
@@ -76,7 +76,10 @@ void test_probe_swd_input_sequence_packs_partial_byte_lsb_first()
     uint8_t output[2] = {};
     target.set_read_bits(input_bits);
 
+    int owner = 0;
+    TEST_ASSERT_TRUE(target.try_acquire(&owner));
     target.swd_sequence(rtslink::SWD_SEQUENCE_DIN | 9u, nullptr, output);
+    TEST_ASSERT_TRUE(target.release(&owner));
 
     TEST_ASSERT_EQUAL_HEX8(0x4Du, output[0]);
     TEST_ASSERT_EQUAL_HEX8(0x01u, output[1]);
@@ -85,6 +88,8 @@ void test_probe_swd_input_sequence_packs_partial_byte_lsb_first()
 void test_probe_set_pins_uses_select_mask()
 {
     rsttest::FakeSwdTarget target;
+    int owner = 0;
+    TEST_ASSERT_TRUE(target.try_acquire(&owner));
     target.swdio_set_output(false);
     target.set_pins(0, (1u << rtslink::DAP_SWJ_SWCLK_TCK) |
                            (1u << rtslink::DAP_SWJ_nRESET));
@@ -99,6 +104,7 @@ void test_probe_set_pins_uses_select_mask()
     TEST_ASSERT_TRUE(target.swdio_level());
     TEST_ASSERT_FALSE(target.swclk_level());
     TEST_ASSERT_FALSE(target.nreset_level());
+    TEST_ASSERT_TRUE(target.release(&owner));
 }
 
 void test_connect_without_target()
@@ -241,24 +247,24 @@ void test_dap_and_offline_host_share_probe_lease()
 
     TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.set_clock(1000000));
     TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.connect());
-    dap.process_command(dap_connect, response);
+    dap.process_command(dap_connect, sizeof(dap_connect), response, sizeof(response));
     TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_PORT_DISABLED, response[1]);
     TEST_ASSERT_EQUAL_UINT32(1, target.init_calls());
     TEST_ASSERT_EQUAL_UINT32(0, target.deinit_calls());
 
     const uint32_t clock_before = target.clock_hz();
-    dap.process_command(swj_clock, response);
+    dap.process_command(swj_clock, sizeof(swj_clock), response, sizeof(response));
     TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_ERROR, response[1]);
     TEST_ASSERT_EQUAL_UINT32(clock_before, target.clock_hz());
 
     host.disconnect();
-    dap.process_command(dap_connect, response);
+    dap.process_command(dap_connect, sizeof(dap_connect), response, sizeof(response));
     TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_PORT_SWD, response[1]);
     TEST_ASSERT_EQUAL_UINT32(2, target.init_calls());
 
     TEST_ASSERT_HOST_STATUS(HostStatus::Busy, host.connect());
     TEST_ASSERT_EQUAL_UINT32(2, target.init_calls());
-    dap.process_command(dap_disconnect, response);
+    dap.process_command(dap_disconnect, sizeof(dap_disconnect), response, sizeof(response));
     TEST_ASSERT_EQUAL_UINT32(2, target.deinit_calls());
 
     TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.connect());
@@ -274,10 +280,14 @@ void test_dap_preconnect_probe_command_releases_temporary_lease()
         rtslink::ID_DAP_SWJ_Clock, 0x40, 0x42, 0x0F, 0x00
     };
 
-    dap.process_command(swj_clock, response);
+    dap.process_command(swj_clock, sizeof(swj_clock), response, sizeof(response));
     TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_OK, response[1]);
     TEST_ASSERT_EQUAL_UINT32(1000000, target.clock_hz());
+    // The temporary lease must also deinitialize the probe before releasing.
+    TEST_ASSERT_EQUAL_UINT32(1, target.init_calls());
+    TEST_ASSERT_EQUAL_UINT32(1, target.deinit_calls());
     TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.connect());
+    TEST_ASSERT_EQUAL_UINT32(2, target.init_calls());
 }
 
 void test_dap_busy_swd_sequence_returns_zeroed_data()
@@ -293,7 +303,8 @@ void test_dap_busy_swd_sequence_returns_zeroed_data()
     };
 
     TEST_ASSERT_HOST_STATUS(HostStatus::Ok, host.connect());
-    const uint32_t lengths = dap.process_command(swd_sequence, response);
+    const uint32_t lengths =
+        dap.process_command(swd_sequence, sizeof(swd_sequence), response, sizeof(response));
     TEST_ASSERT_EQUAL_UINT32((3u << 16) | 3u, lengths);
     TEST_ASSERT_EQUAL_UINT8(rtslink::ID_DAP_SWD_Sequence, response[0]);
     TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_ERROR, response[1]);
@@ -584,6 +595,276 @@ void test_reset_paths()
     TEST_ASSERT_EQUAL_UINT32(1, f.target.system_reset_requests());
 }
 
+void test_reset_without_pin_falls_back_to_sysresetreq()
+{
+    Fixture f;
+    f.target.set_has_reset_pin(false);
+
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, f.host.reset(true));
+    TEST_ASSERT_EQUAL_UINT32(0, f.target.reset_pin_pulses());
+    TEST_ASSERT_EQUAL_UINT32(1, f.target.system_reset_requests());
+}
+
+void test_reset_and_halt_stops_before_application_runs()
+{
+    Fixture f;
+
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, f.host.reset_and_halt());
+    TEST_ASSERT_EQUAL_UINT32(1, f.target.system_reset_requests());
+
+    bool halted = false;
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, f.host.is_halted(halted));
+    TEST_ASSERT_TRUE(halted);
+    // The reset vector catch bit must be restored, not left armed.
+    TEST_ASSERT_EQUAL_HEX32(
+        0u, f.target.word(rtslink::cm::kDemcrAddress) & rtslink::cm::kDemcrVcCoreReset);
+}
+
+void test_ap_fault_invalidates_select_cache()
+{
+    Fixture f;
+    uint32_t value = 0;
+
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, f.host.read_ap(0, rtslink::cm::kApIdr, value));
+    TEST_ASSERT_EQUAL_HEX32(0xF0u, f.target.dp_select());
+
+    f.target.fault_next_ap_access();
+    TEST_ASSERT_HOST_STATUS(HostStatus::TransferFault,
+                            f.host.read_ap(0, rtslink::cm::kApIdr, value));
+
+    const uint32_t selects_before = f.target.dp_select_writes();
+    TEST_ASSERT_HOST_STATUS(HostStatus::Ok, f.host.write_memory32(kRamBase, 0x12345678u));
+    TEST_ASSERT_GREATER_THAN_UINT32(selects_before, f.target.dp_select_writes());
+    TEST_ASSERT_EQUAL_HEX32(0u, f.target.dp_select());
+}
+
+void test_probe_wire_access_requires_lease()
+{
+    rsttest::FakeSwdTarget target;
+    int owner = 0;
+    uint32_t data = 0;
+
+    target.set_pins(1u << rtslink::DAP_SWJ_SWCLK_TCK,
+                    1u << rtslink::DAP_SWJ_SWCLK_TCK);
+    TEST_ASSERT_FALSE(target.swclk_level());
+    TEST_ASSERT_EQUAL_HEX8(0, target.swd_transfer(
+                                   rtslink::DP_IDCODE | rtslink::DAP_TRANSFER_RnW, &data));
+
+    TEST_ASSERT_TRUE(target.try_acquire(&owner));
+    target.set_pins(1u << rtslink::DAP_SWJ_SWCLK_TCK,
+                    1u << rtslink::DAP_SWJ_SWCLK_TCK);
+    TEST_ASSERT_TRUE(target.swclk_level());
+    TEST_ASSERT_TRUE(target.release(&owner));
+}
+
+void test_dap_transfer_reads_idcode()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::Dap dap(target);
+    uint8_t response[32] = {};
+    const uint8_t connect[] = {rtslink::ID_DAP_Connect, rtslink::DAP_PORT_SWD};
+    const uint8_t transfer[] = {rtslink::ID_DAP_Transfer, 0, 1,
+                                rtslink::DAP_TRANSFER_RnW};
+
+    TEST_ASSERT_EQUAL_UINT32(
+        (2u << 16) | 2u,
+        dap.process_command(connect, sizeof(connect), response, sizeof(response)));
+    TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_PORT_SWD, response[1]);
+
+    const uint32_t lengths =
+        dap.process_command(transfer, sizeof(transfer), response, sizeof(response));
+    TEST_ASSERT_EQUAL_UINT32((4u << 16) | 7u, lengths);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::ID_DAP_Transfer, response[0]);
+    TEST_ASSERT_EQUAL_UINT8(1, response[1]);
+    TEST_ASSERT_EQUAL_HEX8(rtslink::DAP_TRANSFER_OK, response[2]);
+    TEST_ASSERT_EQUAL_HEX32(rsttest::FakeSwdTarget::kDefaultIdcode, le32(&response[3]));
+}
+
+void test_dap_transfer_block_reads_idcode()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::Dap dap(target);
+    uint8_t response[96] = {};
+    const uint8_t connect[] = {rtslink::ID_DAP_Connect, rtslink::DAP_PORT_SWD};
+    const uint8_t block[] = {rtslink::ID_DAP_TransferBlock, 0, 2, 0,
+                             rtslink::DAP_TRANSFER_RnW};
+
+    dap.process_command(connect, sizeof(connect), response, sizeof(response));
+    const uint32_t lengths =
+        dap.process_command(block, sizeof(block), response, sizeof(response));
+    TEST_ASSERT_EQUAL_UINT32((5u << 16) | 12u, lengths);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::ID_DAP_TransferBlock, response[0]);
+    TEST_ASSERT_EQUAL_UINT8(2, response[1]);
+    TEST_ASSERT_EQUAL_UINT8(0, response[2]);
+    TEST_ASSERT_EQUAL_HEX8(rtslink::DAP_TRANSFER_OK, response[3]);
+    TEST_ASSERT_EQUAL_HEX32(rsttest::FakeSwdTarget::kDefaultIdcode, le32(&response[4]));
+    TEST_ASSERT_EQUAL_HEX32(rsttest::FakeSwdTarget::kDefaultIdcode, le32(&response[8]));
+}
+
+void test_dap_rejects_oversized_response_without_overflow()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::Dap dap(target);
+    uint8_t request[16] = {};
+    uint8_t response[128];
+    std::memset(response, 0xA5, sizeof(response));
+
+    request[0] = rtslink::ID_DAP_SWD_Sequence;
+    request[1] = 9;
+    for (int i = 0; i < 9; ++i) {
+        request[2 + i] = static_cast<uint8_t>(rtslink::SWD_SEQUENCE_DIN | 0u);
+    }
+
+    const uint32_t lengths =
+        dap.process_command(request, 11, response, DAP_PACKET_SIZE);
+    TEST_ASSERT_EQUAL_UINT32((11u << 16) | 2u, lengths);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::ID_DAP_SWD_Sequence, response[0]);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_ERROR, response[1]);
+    for (size_t i = DAP_PACKET_SIZE; i < sizeof(response); ++i) {
+        TEST_ASSERT_EQUAL_HEX8(0xA5, response[i]);
+    }
+}
+
+void test_dap_transfer_block_size_limit()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::Dap dap(target);
+    uint8_t response[128];
+    const uint8_t connect[] = {rtslink::ID_DAP_Connect, rtslink::DAP_PORT_SWD};
+    dap.process_command(connect, sizeof(connect), response, sizeof(response));
+
+    // 15 words is exactly the largest read that fits a 64-byte packet.
+    const uint8_t fits[] = {rtslink::ID_DAP_TransferBlock, 0, 15, 0,
+                            rtslink::DAP_TRANSFER_RnW};
+    uint32_t lengths = dap.process_command(fits, sizeof(fits), response,
+                                           DAP_PACKET_SIZE);
+    TEST_ASSERT_EQUAL_UINT32((5u << 16) | 64u, lengths);
+    TEST_ASSERT_EQUAL_HEX8(rtslink::DAP_TRANSFER_OK, response[3]);
+    TEST_ASSERT_EQUAL_HEX32(rsttest::FakeSwdTarget::kDefaultIdcode,
+                             le32(&response[4 + 14 * 4]));
+
+    // 16 words would need 67 bytes, which must be rejected without writing
+    // past the 64-byte response packet.
+    std::memset(response, 0xA5, sizeof(response));
+    const uint8_t too_big[] = {rtslink::ID_DAP_TransferBlock, 0, 16, 0,
+                               rtslink::DAP_TRANSFER_RnW};
+    lengths = dap.process_command(too_big, sizeof(too_big), response,
+                                  DAP_PACKET_SIZE);
+    TEST_ASSERT_EQUAL_UINT32((5u << 16) | 4u, lengths);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::ID_DAP_TransferBlock, response[0]);
+    TEST_ASSERT_EQUAL_UINT8(0, response[1]);
+    TEST_ASSERT_EQUAL_HEX8(rtslink::DAP_TRANSFER_ERROR, response[3]);
+    for (size_t i = DAP_PACKET_SIZE; i < sizeof(response); ++i) {
+        TEST_ASSERT_EQUAL_HEX8(0xA5, response[i]);
+    }
+}
+
+void test_dap_rejects_truncated_requests()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::Dap dap(target);
+    uint8_t response[32];
+    const uint8_t connect[] = {rtslink::ID_DAP_Connect, rtslink::DAP_PORT_SWD};
+    dap.process_command(connect, sizeof(connect), response, sizeof(response));
+
+    // Write transfer without its 4 data bytes.
+    std::memset(response, 0xA5, sizeof(response));
+    const uint8_t transfer[] = {rtslink::ID_DAP_Transfer, 0, 1, 0x00};
+    uint32_t lengths =
+        dap.process_command(transfer, sizeof(transfer), response, sizeof(response));
+    TEST_ASSERT_EQUAL_UINT32((4u << 16) | 3u, lengths);
+    TEST_ASSERT_EQUAL_UINT8(0, response[1]);
+    TEST_ASSERT_EQUAL_HEX8(rtslink::DAP_TRANSFER_ERROR, response[2]);
+
+    // Block write that claims 5 words but carries none.
+    std::memset(response, 0xA5, sizeof(response));
+    const uint8_t block[] = {rtslink::ID_DAP_TransferBlock, 0, 5, 0, 0x00};
+    lengths = dap.process_command(block, sizeof(block), response, sizeof(response));
+    TEST_ASSERT_EQUAL_UINT32((5u << 16) | 4u, lengths);
+    TEST_ASSERT_EQUAL_UINT8(0, response[1]);
+    TEST_ASSERT_EQUAL_UINT8(0, response[2]);
+    TEST_ASSERT_EQUAL_HEX8(rtslink::DAP_TRANSFER_ERROR, response[3]);
+
+    // Output sequence missing its data byte.
+    std::memset(response, 0xA5, sizeof(response));
+    const uint8_t sequence[] = {rtslink::ID_DAP_SWD_Sequence, 1, 0x08};
+    lengths = dap.process_command(sequence, sizeof(sequence), response, sizeof(response));
+    TEST_ASSERT_EQUAL_UINT32((3u << 16) | 2u, lengths);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_ERROR, response[1]);
+}
+
+void test_dap_swj_clock_is_clamped()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::Dap dap(target);
+    uint8_t response[8];
+
+    // 2^31 Hz would overflow the port's 2 * hz divisor; clamp it instead.
+    const uint8_t huge[] = {rtslink::ID_DAP_SWJ_Clock, 0x00, 0x00, 0x00, 0x80};
+    uint32_t lengths = dap.process_command(huge, sizeof(huge), response, sizeof(response));
+    TEST_ASSERT_EQUAL_UINT32((5u << 16) | 2u, lengths);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_OK, response[1]);
+    TEST_ASSERT_EQUAL_UINT32(50000000u, target.clock_hz());
+
+    const uint8_t tiny[] = {rtslink::ID_DAP_SWJ_Clock, 0x64, 0x00, 0x00, 0x00};
+    lengths = dap.process_command(tiny, sizeof(tiny), response, sizeof(response));
+    TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_OK, response[1]);
+    TEST_ASSERT_EQUAL_UINT32(1000u, target.clock_hz());
+
+    const uint8_t zero[] = {rtslink::ID_DAP_SWJ_Clock, 0x00, 0x00, 0x00, 0x00};
+    lengths = dap.process_command(zero, sizeof(zero), response, sizeof(response));
+    TEST_ASSERT_EQUAL_UINT32((5u << 16) | 2u, lengths);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::DAP_ERROR, response[1]);
+}
+
+void test_dap_queue_commands_executes_immediately()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::Dap dap(target);
+    uint8_t request[8] = {};
+    uint8_t response[32];
+    std::memset(response, 0xA5, sizeof(response));
+
+    request[0] = rtslink::ID_DAP_QueueCommands;
+    request[1] = 1;
+    request[2] = rtslink::ID_DAP_Info;
+    request[3] = rtslink::DAP_ID_PRODUCT;
+
+    const uint32_t lengths =
+        dap.execute_command(request, 4, response, sizeof(response));
+    TEST_ASSERT_EQUAL_UINT32(4u, lengths >> 16);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::ID_DAP_ExecuteCommands, response[0]);
+    TEST_ASSERT_EQUAL_UINT8(1, response[1]);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::ID_DAP_Info, response[2]);
+    TEST_ASSERT_EQUAL_STRING("CMSIS-DAP", reinterpret_cast<const char *>(response + 4));
+}
+
+void test_dap_execute_commands_stays_within_buffer()
+{
+    rsttest::FakeSwdTarget target;
+    rtslink::Dap dap(target);
+    uint8_t request[64] = {};
+    uint8_t response[128];
+    std::memset(response, 0xA5, sizeof(response));
+
+    request[0] = rtslink::ID_DAP_ExecuteCommands;
+    request[1] = 10;
+    for (int i = 0; i < 10; ++i) {
+        request[2 + i * 2] = rtslink::ID_DAP_Info;
+        request[3 + i * 2] = rtslink::DAP_ID_VENDOR;
+    }
+
+    const uint32_t lengths =
+        dap.execute_command(request, 22, response, DAP_PACKET_SIZE);
+    const size_t produced = lengths & 0xFFFFu;
+    TEST_ASSERT_EQUAL_UINT32(64u, produced);
+    TEST_ASSERT_EQUAL_UINT8(rtslink::ID_DAP_ExecuteCommands, response[0]);
+    TEST_ASSERT_EQUAL_UINT8(6, response[1]);
+    for (size_t i = DAP_PACKET_SIZE; i < sizeof(response); ++i) {
+        TEST_ASSERT_EQUAL_HEX8(0xA5, response[i]);
+    }
+}
+
 } // namespace
 
 int swdhost_run_fake_target_tests()
@@ -625,6 +906,18 @@ int swdhost_run_fake_target_tests()
     RUN_TEST(test_resume_runs_the_core);
     RUN_TEST(test_core_register_roundtrip);
     RUN_TEST(test_reset_paths);
+    RUN_TEST(test_reset_without_pin_falls_back_to_sysresetreq);
+    RUN_TEST(test_reset_and_halt_stops_before_application_runs);
+    RUN_TEST(test_ap_fault_invalidates_select_cache);
+    RUN_TEST(test_probe_wire_access_requires_lease);
+    RUN_TEST(test_dap_transfer_reads_idcode);
+    RUN_TEST(test_dap_transfer_block_reads_idcode);
+    RUN_TEST(test_dap_rejects_oversized_response_without_overflow);
+    RUN_TEST(test_dap_transfer_block_size_limit);
+    RUN_TEST(test_dap_rejects_truncated_requests);
+    RUN_TEST(test_dap_swj_clock_is_clamped);
+    RUN_TEST(test_dap_queue_commands_executes_immediately);
+    RUN_TEST(test_dap_execute_commands_stays_within_buffer);
     return UNITY_END();
 }
 

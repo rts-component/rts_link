@@ -104,6 +104,12 @@ public:
     // pulse_reset_pin: true uses the nRESET line, false asks for SYSRESETREQ.
     HostStatus reset(bool pulse_reset_pin);
 
+    // Resets the core and stops it on the reset vector before any application
+    // code runs (DEMCR.VC_CORERESET). Used before flashing so an application
+    // watchdog or pin configuration cannot interfere, even when nRESET is not
+    // routed to the probe.
+    HostStatus reset_and_halt(uint32_t timeout_ms = kDefaultHaltTimeoutMs);
+
     // Same as halt()/resume() but with C_MASKINTS, for running a flash routine:
     // a pending interrupt must not preempt it.
     HostStatus halt_masked();

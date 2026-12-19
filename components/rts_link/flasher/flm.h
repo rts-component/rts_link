@@ -51,7 +51,13 @@ public:
     uint32_t page_size() const { return page_size_; }
     uint32_t program_timeout_ms() const { return program_timeout_ms_; }
     uint32_t erase_timeout_ms() const { return erase_timeout_ms_; }
+    // Value an erased flash byte reads as (FlashDevice.valEmpty).
+    uint8_t empty_value() const { return empty_value_; }
     const std::vector<FlashSector> &sectors() const { return sectors_; }
+
+    // True when [address, address + size) lies inside the device described by
+    // the FLM. Used to reject images before touching the target.
+    bool covers(uint32_t address, uint32_t size) const;
 
 private:
     static const Section *find_section(const std::vector<uint8_t> &names,
@@ -69,6 +75,7 @@ private:
     uint32_t page_size_ = 0;
     uint32_t program_timeout_ms_ = 0;
     uint32_t erase_timeout_ms_ = 0;
+    uint8_t empty_value_ = 0xFF;
     uint32_t ram_address_ = 0x20000000;
     uint32_t init_ = 0;
     uint32_t uninit_ = 0;

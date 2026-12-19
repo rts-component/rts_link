@@ -271,6 +271,8 @@ HostStatus SwdHost::read_ap(uint8_t ap_index, uint8_t address, uint32_t &value)
     uint32_t discarded = 0;
     const uint8_t ack = transfer_retry(ap_request(address, true), &discarded);
     if (ack != DAP_TRANSFER_OK) {
+        // A protocol error can leave the DP with another bank selected.
+        invalidate();
         return to_status(ack);
     }
     // AP reads are pipelined: the value shows up in RDBUFF, not in the data
@@ -288,6 +290,7 @@ HostStatus SwdHost::write_ap(uint8_t ap_index, uint8_t address, uint32_t value)
     uint32_t payload = value;
     const uint8_t ack = transfer_retry(ap_request(address, false), &payload);
     if (ack != DAP_TRANSFER_OK) {
+        invalidate();
         return to_status(ack);
     }
 
@@ -398,9 +401,11 @@ HostStatus SwdHost::reset(bool pulse_reset_pin)
     if (!probe_owned_) {
         return HostStatus::NotInitialized;
     }
-    if (pulse_reset_pin) {
+    if (pulse_reset_pin && probe_.has_reset_pin()) {
         probe_.reset_target();
     } else {
+        // No reset line on this board: fall back to SYSRESETREQ so callers
+        // still get a real reset instead of a silent no-op.
         const HostStatus status =
             write_memory32(cm::kAircrAddress, cm::kAircrSystemReset);
         if (status != HostStatus::Ok) {
@@ -408,6 +413,52 @@ HostStatus SwdHost::reset(bool pulse_reset_pin)
         }
     }
     // Both resets can push the DP back to APSEL 0 / bank 0.
+    invalidate();
+    return HostStatus::Ok;
+}
+
+HostStatus SwdHost::reset_and_halt(uint32_t timeout_ms)
+{
+    if (!probe_owned_) {
+        return HostStatus::NotInitialized;
+    }
+
+    // Make sure C_DEBUGEN is set and the core is stopped before changing the
+    // debug registers.
+    HostStatus status = halt();
+    if (status != HostStatus::Ok) {
+        return status;
+    }
+
+    uint32_t demcr = 0;
+    status = read_memory32(cm::kDemcrAddress, demcr);
+    if (status != HostStatus::Ok) {
+        return status;
+    }
+    const uint32_t saved_demcr = demcr;
+    status = write_memory32(cm::kDemcrAddress, saved_demcr | cm::kDemcrVcCoreReset);
+    if (status != HostStatus::Ok) {
+        return status;
+    }
+
+    // Trigger SYSRESETREQ. The write itself may be cut short by the reset, so
+    // its status is not authoritative; the halt check below is.
+    (void)write_memory32(cm::kAircrAddress, cm::kAircrSystemReset);
+    invalidate();
+
+    status = wait_halted(timeout_ms);
+    if (status != HostStatus::Ok) {
+        // Best effort: drop the vector catch and sticky errors so the caller
+        // can still disconnect cleanly.
+        clear_errors();
+        (void)write_memory32(cm::kDemcrAddress, saved_demcr);
+        return status;
+    }
+
+    status = write_memory32(cm::kDemcrAddress, saved_demcr);
+    if (status != HostStatus::Ok) {
+        return status;
+    }
     invalidate();
     return HostStatus::Ok;
 }
@@ -495,6 +546,7 @@ HostStatus SwdHost::read_memory(uint32_t address, uint8_t *data, size_t size)
                 uint32_t discarded = 0;
                 const uint8_t ack = transfer_retry(ap_request(cm::kApDrw, true), &discarded);
                 if (ack != DAP_TRANSFER_OK) {
+                    invalidate();
                     return to_status(ack);
                 }
                 uint32_t value = 0;
@@ -569,6 +621,7 @@ HostStatus SwdHost::write_memory(uint32_t address, const uint8_t *data, size_t s
                 uint32_t value = le32(data);
                 const uint8_t ack = transfer_retry(ap_request(cm::kApDrw, false), &value);
                 if (ack != DAP_TRANSFER_OK) {
+                    invalidate();
                     return to_status(ack);
                 }
                 data += 4;

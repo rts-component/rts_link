@@ -17,6 +17,10 @@ extern "C" {
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 
+#ifndef CONFIG_RTS_LINK_CONSOLE_ENABLE
+#define CONFIG_RTS_LINK_CONSOLE_ENABLE 0
+#endif
+
 namespace rtslink {
 namespace {
 
@@ -27,6 +31,7 @@ namespace {
 constexpr uint8_t kDapInEp = 0x81;
 constexpr uint8_t kDapOutEp = 0x01;
 
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
 // Second function of the composite device: a CDC-ACM serial port. Endpoint
 // numbers are chosen so that the CMSIS-DAP pair (1) is untouched.
 constexpr uint8_t kCdcNotifyEp = 0x82;
@@ -34,6 +39,7 @@ constexpr uint8_t kCdcOutEp = 0x03;
 constexpr uint8_t kCdcInEp = 0x83;
 constexpr uint16_t kCdcEpMps = 64;
 constexpr uint8_t kCdcFirstInterface = 2;
+#endif
 
 constexpr uint8_t kWinUsbVendorCode = 0x20;
 // Function subset header (8) + compatible ID (20) + registry property (132).
@@ -42,11 +48,17 @@ constexpr uint16_t kWinUsbFunctionSubsetLen =
 constexpr uint16_t kWinUsbDescriptorSetLen =
     WINUSB_DESCRIPTOR_SET_HEADER_SIZE + kWinUsbFunctionSubsetLen;
 
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
 constexpr uint16_t kConfigSize =
     9 + 8 + 9 + 7 + 7 + 9 + CDC_ACM_DESCRIPTOR_LEN;
+constexpr uint8_t kConfigInterfaceCount = 4;
+constexpr uint8_t kCdcInterfaceStringIndex = 5;
+#else
+constexpr uint16_t kConfigSize = 9 + 8 + 9 + 7 + 7 + 9;
+constexpr uint8_t kConfigInterfaceCount = 2;
+#endif
 constexpr uint8_t kConfigValue = 1;
 constexpr uint8_t kDapInterfaceStringIndex = 4;
-constexpr uint8_t kCdcInterfaceStringIndex = 5;
 
 // Microsoft OS 2.0 descriptor set. The device is a composite (bDeviceClass 0xEF)
 // device like DAPLink, so the compatible ID lives in a function subset that
@@ -74,7 +86,8 @@ static const uint8_t kDeviceDescriptor[] = {
 };
 
 static const uint8_t kConfigDescriptor[] = {
-    USB_CONFIG_DESCRIPTOR_INIT(kConfigSize, 4, kConfigValue, USB_CONFIG_BUS_POWERED, 100),
+    USB_CONFIG_DESCRIPTOR_INIT(kConfigSize, kConfigInterfaceCount, kConfigValue,
+                               USB_CONFIG_BUS_POWERED, 100),
     // Interface 1 carries no endpoints. It only completes the interface
     // association so the device is enumerated as composite and Windows binds
     // WinUSB to the whole CMSIS-DAP function.
@@ -83,22 +96,26 @@ static const uint8_t kConfigDescriptor[] = {
     USB_ENDPOINT_DESCRIPTOR_INIT(kDapOutEp, USB_ENDPOINT_TYPE_BULK, DAP_PACKET_SIZE, 0x00),
     USB_ENDPOINT_DESCRIPTOR_INIT(kDapInEp, USB_ENDPOINT_TYPE_BULK, DAP_PACKET_SIZE, 0x00),
     USB_INTERFACE_DESCRIPTOR_INIT(1, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00),
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
     // CDC-ACM function (control interface 2 + data interface 3). It brings its
     // own IAD, so the WinUSB subset above is unaffected.
     CDC_ACM_DESCRIPTOR_INIT(kCdcFirstInterface, kCdcNotifyEp, kCdcOutEp, kCdcInEp, kCdcEpMps,
                             kCdcInterfaceStringIndex),
+#endif
 };
 
 static const uint8_t kOtherSpeedConfigDescriptor[] = {
-    USB_OTHER_SPEED_CONFIG_DESCRIPTOR_INIT(kConfigSize, 4, kConfigValue,
+    USB_OTHER_SPEED_CONFIG_DESCRIPTOR_INIT(kConfigSize, kConfigInterfaceCount, kConfigValue,
                                            USB_CONFIG_BUS_POWERED, 100),
     USB_IAD_DESCRIPTOR_INIT(0, 2, 0xFF, 0x00, 0x00),
     USB_INTERFACE_DESCRIPTOR_INIT(0, 0x00, 0x02, 0xFF, 0x00, 0x00, kDapInterfaceStringIndex),
     USB_ENDPOINT_DESCRIPTOR_INIT(kDapOutEp, USB_ENDPOINT_TYPE_BULK, DAP_PACKET_SIZE, 0x00),
     USB_ENDPOINT_DESCRIPTOR_INIT(kDapInEp, USB_ENDPOINT_TYPE_BULK, DAP_PACKET_SIZE, 0x00),
     USB_INTERFACE_DESCRIPTOR_INIT(1, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00),
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
     CDC_ACM_DESCRIPTOR_INIT(kCdcFirstInterface, kCdcNotifyEp, kCdcOutEp, kCdcInEp, kCdcEpMps,
                             kCdcInterfaceStringIndex),
+#endif
 };
 
 static const uint8_t kDeviceQualifierDescriptor[] = {
@@ -149,8 +166,10 @@ const char *string_descriptor_callback(uint8_t speed, uint8_t index)
         return g_serial;
     case kDapInterfaceStringIndex:
         return "CMSIS-DAP";
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
     case kCdcInterfaceStringIndex:
         return "rts-link console";
+#endif
     default:
         return nullptr;
     }
@@ -186,19 +205,27 @@ static const struct usb_descriptor s_usb_descriptor = {
 USB_NOCACHE_RAM_SECTION USB_MEM_ALIGNX uint8_t g_request[DAP_PACKET_COUNT][DAP_PACKET_SIZE];
 USB_NOCACHE_RAM_SECTION USB_MEM_ALIGNX uint8_t g_response[DAP_PACKET_COUNT][DAP_PACKET_SIZE];
 
-volatile uint16_t g_request_index_in = 0;
-volatile uint16_t g_request_index_out = 0;
-volatile uint16_t g_request_count_in = 0;
-volatile uint16_t g_request_count_out = 0;
-volatile bool g_request_idle = true;
+// Queue state is shared between the USB interrupt callbacks and the service
+// task, so every access is made under g_queue_mux. The counters are free
+// running 16-bit values; differences give the number of items in a ring.
+portMUX_TYPE g_queue_mux = portMUX_INITIALIZER_UNLOCKED;
 
-volatile uint16_t g_response_index_in = 0;
-volatile uint16_t g_response_index_out = 0;
-volatile uint16_t g_response_count_in = 0;
-volatile uint16_t g_response_count_out = 0;
-volatile bool g_response_idle = true;
-
+uint16_t g_request_size[DAP_PACKET_COUNT];
 uint16_t g_response_size[DAP_PACKET_COUNT];
+
+uint16_t g_request_index_in = 0;
+uint16_t g_request_index_out = 0;
+uint16_t g_request_count_in = 0;
+uint16_t g_request_count_out = 0;
+bool g_request_idle = true;
+
+uint16_t g_response_index_in = 0;
+uint16_t g_response_index_out = 0;
+uint16_t g_response_count_in = 0;
+uint16_t g_response_count_started = 0;
+uint16_t g_response_count_completed = 0;
+bool g_response_inflight = false;
+uint32_t g_queue_generation = 0;
 
 Dap *g_dap = nullptr;
 SemaphoreHandle_t g_request_sem = nullptr;
@@ -207,10 +234,12 @@ struct usbd_interface g_dap_interface;
 struct usbd_endpoint g_dap_out_ep;
 struct usbd_endpoint g_dap_in_ep;
 
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
 struct usbd_interface g_cdc_control_interface;
 struct usbd_interface g_cdc_data_interface;
 struct usbd_endpoint g_cdc_out_ep;
 struct usbd_endpoint g_cdc_in_ep;
+#endif
 
 inline uint16_t next_index(uint16_t index)
 {
@@ -218,44 +247,63 @@ inline uint16_t next_index(uint16_t index)
     return (index == DAP_PACKET_COUNT) ? 0 : index;
 }
 
-// Requests received but not yet answered. This also bounds the queued
-// responses to DAP_PACKET_COUNT, the pipeline depth a CMSIS-DAP host expects.
-inline uint16_t outstanding_requests()
+// Requests whose response has not completed on the IN endpoint yet. Limiting
+// this to DAP_PACKET_COUNT bounds both rings, including the response slot that
+// is currently being transmitted.
+inline uint16_t unanswered_requests()
 {
-    return static_cast<uint16_t>(g_request_count_in - g_response_count_out);
+    return static_cast<uint16_t>(g_request_count_in - g_response_count_completed);
 }
 
 // Arm the next OUT read when the pipeline has room. Without this backpressure
 // the host can outrun the IN endpoint and overwrite unread responses.
 void arm_out_read(bool read_completed)
 {
+    uint16_t slot = 0;
+    bool start = false;
+
+    portENTER_CRITICAL_SAFE(&g_queue_mux);
     if (read_completed) {
         g_request_idle = true;
     }
-    if (g_request_idle && (outstanding_requests() < DAP_PACKET_COUNT)) {
+    if (g_request_idle && (unanswered_requests() < DAP_PACKET_COUNT)) {
         g_request_idle = false;
-        usbd_ep_start_read(0, kDapOutEp, g_request[g_request_index_in], DAP_PACKET_SIZE);
+        slot = g_request_index_in;
+        start = true;
+    }
+    portEXIT_CRITICAL_SAFE(&g_queue_mux);
+
+    if (start) {
+        usbd_ep_start_read(0, kDapOutEp, g_request[slot], DAP_PACKET_SIZE);
     }
 }
 
 void start_next_response()
 {
-    if (!g_response_idle || (g_response_count_in == g_response_count_out)) {
-        return;
-    }
+    uint16_t slot = 0;
+    uint16_t size = 0;
+    bool start = false;
 
-    const uint16_t index = g_response_index_out;
-    const uint16_t size = g_response_size[index];
-    // Advance the bookkeeping first: the transfer can complete before the
-    // call returns.
-    g_response_index_out = next_index(g_response_index_out);
-    g_response_count_out = static_cast<uint16_t>(g_response_count_out + 1);
-    g_response_idle = false;
-    usbd_ep_start_write(0, kDapInEp, g_response[index], size);
+    portENTER_CRITICAL_SAFE(&g_queue_mux);
+    if (!g_response_inflight && (g_response_count_in != g_response_count_started)) {
+        slot = g_response_index_out;
+        size = g_response_size[slot];
+        g_response_index_out = next_index(g_response_index_out);
+        g_response_count_started = static_cast<uint16_t>(g_response_count_started + 1);
+        g_response_inflight = true;
+        start = true;
+    }
+    portEXIT_CRITICAL_SAFE(&g_queue_mux);
+
+    if (start) {
+        usbd_ep_start_write(0, kDapInEp, g_response[slot], size);
+    }
 }
 
 void queue_reset()
 {
+    portENTER_CRITICAL_SAFE(&g_queue_mux);
+    g_queue_generation++;
     g_request_index_in = 0;
     g_request_index_out = 0;
     g_request_count_in = 0;
@@ -265,8 +313,10 @@ void queue_reset()
     g_response_index_in = 0;
     g_response_index_out = 0;
     g_response_count_in = 0;
-    g_response_count_out = 0;
-    g_response_idle = true;
+    g_response_count_started = 0;
+    g_response_count_completed = 0;
+    g_response_inflight = false;
+    portEXIT_CRITICAL_SAFE(&g_queue_mux);
 }
 
 void dap_out_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
@@ -281,21 +331,35 @@ void dap_out_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
         return;
     }
 
-    if (g_request[g_request_index_in][0] == ID_DAP_TransferAbort) {
-        // Handled out of band, never queued and never answered.
+    uint16_t slot = 0;
+    bool queued = false;
+    uint8_t command = 0;
+
+    portENTER_CRITICAL_SAFE(&g_queue_mux);
+    slot = g_request_index_in;
+    command = g_request[slot][0];
+    if (command != ID_DAP_TransferAbort) {
+        // TransferAbort is handled out of band, never queued and never answered.
+        g_request_size[slot] = static_cast<uint16_t>(nbytes);
+        g_request_index_in = next_index(g_request_index_in);
+        g_request_count_in = static_cast<uint16_t>(g_request_count_in + 1);
+        queued = true;
+    }
+    portEXIT_CRITICAL_SAFE(&g_queue_mux);
+
+    if (!queued) {
         if (g_dap != nullptr) {
             g_dap->request_abort();
         }
-    } else {
-        g_request_index_in = next_index(g_request_index_in);
-        g_request_count_in = static_cast<uint16_t>(g_request_count_in + 1);
     }
 
     arm_out_read(true);
 
-    BaseType_t woken = pdFALSE;
-    xSemaphoreGiveFromISR(g_request_sem, &woken);
-    portYIELD_FROM_ISR(woken);
+    if (queued) {
+        BaseType_t woken = pdFALSE;
+        xSemaphoreGiveFromISR(g_request_sem, &woken);
+        portYIELD_FROM_ISR(woken);
+    }
 }
 
 void dap_in_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
@@ -304,11 +368,14 @@ void dap_in_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
     (void)ep;
     (void)nbytes;
 
-    // The previous response is out; send the next one if there is any.
-    g_response_idle = true;
-    start_next_response();
+    // The previous response is out; its slot can now be reused and the next
+    // request may be armed.
+    portENTER_CRITICAL_SAFE(&g_queue_mux);
+    g_response_inflight = false;
+    g_response_count_completed = static_cast<uint16_t>(g_response_count_completed + 1);
+    portEXIT_CRITICAL_SAFE(&g_queue_mux);
 
-    // A response slot may have been freed, allow one more request.
+    start_next_response();
     arm_out_read(false);
 }
 
@@ -316,17 +383,21 @@ void dap_in_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
 // CDC-ACM console
 // ---------------------------------------------------------------------------
 
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
+
 constexpr size_t kCdcRxRingSize = 1024;
 constexpr size_t kCdcTxChunk = 512;
 
 USB_NOCACHE_RAM_SECTION USB_MEM_ALIGNX uint8_t g_cdc_rx_ep_buf[kCdcEpMps];
 USB_NOCACHE_RAM_SECTION USB_MEM_ALIGNX uint8_t g_cdc_tx_buf[kCdcTxChunk];
 
+portMUX_TYPE g_cdc_mux = portMUX_INITIALIZER_UNLOCKED;
 StreamBufferHandle_t g_cdc_rx_ring = nullptr;
 SemaphoreHandle_t g_cdc_tx_mutex = nullptr;
 SemaphoreHandle_t g_cdc_tx_done = nullptr;
 volatile bool g_cdc_tx_busy = false;
 volatile bool g_cdc_configured = false;
+volatile bool g_cdc_reset_pending = false;
 
 void cdc_arm_read()
 {
@@ -340,7 +411,9 @@ void cdc_out_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
 
     BaseType_t woken = pdFALSE;
     if ((nbytes != 0) && (g_cdc_rx_ring != nullptr)) {
+        portENTER_CRITICAL_SAFE(&g_cdc_mux);
         xStreamBufferSendFromISR(g_cdc_rx_ring, g_cdc_rx_ep_buf, nbytes, &woken);
+        portEXIT_CRITICAL_SAFE(&g_cdc_mux);
     }
     cdc_arm_read();
     portYIELD_FROM_ISR(woken);
@@ -361,24 +434,25 @@ void cdc_in_callback(uint8_t busid, uint8_t ep, uint32_t nbytes)
 }
 
 // Called on SET_CONFIGURATION: the host may have restarted the data toggle, so
-// drop whatever was queued and arm the first OUT read.
+// drop whatever was queued and arm the first OUT read. The stream buffer is
+// reset later from task context, where xStreamBufferReset() is legal.
 void cdc_start()
 {
-    if (g_cdc_rx_ring != nullptr) {
-        xStreamBufferReset(g_cdc_rx_ring);
-    }
+    portENTER_CRITICAL_SAFE(&g_cdc_mux);
     g_cdc_tx_busy = false;
     g_cdc_configured = true;
+    g_cdc_reset_pending = true;
+    portEXIT_CRITICAL_SAFE(&g_cdc_mux);
     cdc_arm_read();
 }
 
 void cdc_stop()
 {
+    portENTER_CRITICAL_SAFE(&g_cdc_mux);
     g_cdc_configured = false;
     g_cdc_tx_busy = false;
-    if (g_cdc_rx_ring != nullptr) {
-        xStreamBufferReset(g_cdc_rx_ring);
-    }
+    g_cdc_reset_pending = true;
+    portEXIT_CRITICAL_SAFE(&g_cdc_mux);
 }
 
 // Block until the endpoint that is currently carrying data reports completion.
@@ -388,6 +462,21 @@ bool cdc_wait_tx_idle(uint32_t timeout_ms)
         if (xSemaphoreTake(g_cdc_tx_done, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
             return false;
         }
+    }
+    return true;
+}
+
+// Start one IN transfer. A completion token may be left over from a transfer
+// whose callback arrived after cdc_console_write() returned; consume it before
+// the endpoint is marked busy again, otherwise the next wait returns at once
+// and starts a second transfer while the first one is still in flight.
+bool cdc_start_tx(const uint8_t *data, size_t length)
+{
+    (void)xSemaphoreTake(g_cdc_tx_done, 0);
+    g_cdc_tx_busy = true;
+    if (usbd_ep_start_write(0, kCdcInEp, data, length) != 0) {
+        g_cdc_tx_busy = false;
+        return false;
     }
     return true;
 }
@@ -411,19 +500,62 @@ void usb_event_callback(uint8_t busid, uint8_t event)
     }
 }
 
+#else
+
+void cdc_start()
+{
+}
+
+void cdc_stop()
+{
+}
+
+void usb_event_callback(uint8_t busid, uint8_t event)
+{
+    (void)busid;
+
+    switch (event) {
+    case USBD_EVENT_RESET:
+        queue_reset();
+        break;
+    case USBD_EVENT_CONFIGURED:
+        queue_reset();
+        arm_out_read(false);
+        break;
+    default:
+        break;
+    }
+}
+
+#endif
+
 } // namespace
 
 extern "C" int cdc_console_read(uint8_t *buf, size_t len, uint32_t timeout_ms)
 {
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
     if ((g_cdc_rx_ring == nullptr) || !g_cdc_configured) {
         return 0;
     }
+    portENTER_CRITICAL_SAFE(&g_cdc_mux);
+    if (g_cdc_reset_pending) {
+        g_cdc_reset_pending = false;
+        xStreamBufferReset(g_cdc_rx_ring);
+    }
+    portEXIT_CRITICAL_SAFE(&g_cdc_mux);
     return static_cast<int>(
         xStreamBufferReceive(g_cdc_rx_ring, buf, len, pdMS_TO_TICKS(timeout_ms)));
+#else
+    (void)buf;
+    (void)len;
+    (void)timeout_ms;
+    return 0;
+#endif
 }
 
 extern "C" int cdc_console_write(const uint8_t *buf, size_t len, uint32_t timeout_ms)
 {
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
     if ((g_cdc_tx_mutex == nullptr) || (g_cdc_tx_done == nullptr) || !g_cdc_configured) {
         return -1;
     }
@@ -445,8 +577,10 @@ extern "C" int cdc_console_write(const uint8_t *buf, size_t len, uint32_t timeou
             chunk = kCdcTxChunk;
         }
         memcpy(g_cdc_tx_buf, buf + sent, chunk);
-        g_cdc_tx_busy = true;
-        usbd_ep_start_write(0, kCdcInEp, g_cdc_tx_buf, chunk);
+        if (!cdc_start_tx(g_cdc_tx_buf, chunk)) {
+            xSemaphoreGive(g_cdc_tx_mutex);
+            return result;
+        }
         sent += chunk;
 
         if ((chunk % kCdcEpMps) == 0) {
@@ -456,14 +590,22 @@ extern "C" int cdc_console_write(const uint8_t *buf, size_t len, uint32_t timeou
                 xSemaphoreGive(g_cdc_tx_mutex);
                 return static_cast<int>(sent);
             }
-            g_cdc_tx_busy = true;
-            usbd_ep_start_write(0, kCdcInEp, nullptr, 0);
+            if (!cdc_start_tx(nullptr, 0)) {
+                xSemaphoreGive(g_cdc_tx_mutex);
+                return static_cast<int>(sent);
+            }
         }
         result = static_cast<int>(sent);
     }
 
     xSemaphoreGive(g_cdc_tx_mutex);
     return result;
+#else
+    (void)buf;
+    (void)len;
+    (void)timeout_ms;
+    return -1;
+#endif
 }
 
 UsbCherryUsb::UsbCherryUsb(Dap &dap)
@@ -494,6 +636,7 @@ bool UsbCherryUsb::init()
     g_dap_in_ep.ep_addr = kDapInEp;
     g_dap_in_ep.ep_cb = dap_in_callback;
 
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
     // The console receiver runs from the USB interrupt into a stream buffer, so
     // the REPL task never touches the endpoint or the packet memory.
     if (g_cdc_rx_ring == nullptr) {
@@ -512,17 +655,20 @@ bool UsbCherryUsb::init()
     g_cdc_out_ep.ep_cb = cdc_out_callback;
     g_cdc_in_ep.ep_addr = kCdcInEp;
     g_cdc_in_ep.ep_cb = cdc_in_callback;
+#endif
 
     usbd_desc_register(0, &s_usb_descriptor);
     usbd_add_interface(0, &g_dap_interface);
     usbd_add_endpoint(0, &g_dap_out_ep);
     usbd_add_endpoint(0, &g_dap_in_ep);
+#if CONFIG_RTS_LINK_CONSOLE_ENABLE
     // Interface numbers follow the order of the add calls and must match the
     // descriptor: 0/1 CMSIS-DAP, 2/3 CDC control and data.
     usbd_add_interface(0, usbd_cdc_acm_init_intf(0, &g_cdc_control_interface));
     usbd_add_interface(0, usbd_cdc_acm_init_intf(0, &g_cdc_data_interface));
     usbd_add_endpoint(0, &g_cdc_out_ep);
     usbd_add_endpoint(0, &g_cdc_in_ep);
+#endif
 
     if (usbd_initialize(0, ESP_USBD_BASE, usb_event_callback) != 0) {
         return false;
@@ -540,29 +686,49 @@ void UsbCherryUsb::poll()
         return;
     }
 
-    while (g_request_count_in != g_request_count_out) {
-        // Coalesce queued commands into one ExecuteCommands packet.
-        uint16_t scan = g_request_index_out;
-        while (g_request[scan][0] == ID_DAP_QueueCommands) {
-            g_request[scan][0] = ID_DAP_ExecuteCommands;
-            scan = next_index(scan);
-            if (scan == g_request_index_in) {
-                break;
-            }
+    // The DAP command runs outside the queue lock, into a local packet buffer.
+    // The response is published only if the queue was not reset meanwhile.
+    uint8_t response[DAP_PACKET_SIZE];
+
+    for (;;) {
+        uint16_t request_index = 0;
+        uint16_t request_size = 0;
+        uint32_t generation = 0;
+        bool have_request = false;
+
+        portENTER_CRITICAL_SAFE(&g_queue_mux);
+        if (g_request_count_in != g_request_count_out) {
+            request_index = g_request_index_out;
+            request_size = g_request_size[request_index];
+            g_request_index_out = next_index(g_request_index_out);
+            g_request_count_out = static_cast<uint16_t>(g_request_count_out + 1);
+            generation = g_queue_generation;
+            have_request = true;
+        }
+        portEXIT_CRITICAL_SAFE(&g_queue_mux);
+
+        if (!have_request) {
+            break;
         }
 
-        const uint16_t request_index = g_request_index_out;
-        const uint16_t response_index = g_response_index_in;
+        const uint32_t lengths = dap_.execute_command(
+            g_request[request_index], request_size, response, sizeof(response));
+        const size_t response_length = lengths & 0xFFFFu;
+        if (response_length == 0) {
+            continue;
+        }
 
-        g_response_size[response_index] =
-            static_cast<uint16_t>(dap_.execute_command(g_request[request_index],
-                                                       g_response[response_index]));
-
-        g_request_index_out = next_index(g_request_index_out);
-        g_request_count_out = static_cast<uint16_t>(g_request_count_out + 1);
-
-        g_response_index_in = next_index(g_response_index_in);
-        g_response_count_in = static_cast<uint16_t>(g_response_count_in + 1);
+        portENTER_CRITICAL_SAFE(&g_queue_mux);
+        if ((g_queue_generation == generation) &&
+            (static_cast<uint16_t>(g_response_count_in - g_response_count_completed) <
+             DAP_PACKET_COUNT)) {
+            const uint16_t response_index = g_response_index_in;
+            memcpy(g_response[response_index], response, response_length);
+            g_response_size[response_index] = static_cast<uint16_t>(response_length);
+            g_response_index_in = next_index(g_response_index_in);
+            g_response_count_in = static_cast<uint16_t>(g_response_count_in + 1);
+        }
+        portEXIT_CRITICAL_SAFE(&g_queue_mux);
     }
 
     start_next_response();

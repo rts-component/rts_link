@@ -33,12 +33,21 @@ constexpr BaseType_t kTaskCore = 0;
 rtslink::Esp32Probe s_probe;
 constexpr const char *kSwdImpl = "gpio-bitbang";
 
-rtslink::Dap s_dap(s_probe);
+// The USB serial number: the device MAC, so two probes on one host stay apart.
+// DapInfo only stores a pointer to this buffer; read_serial() fills it before
+// the USB device is initialized.
+char s_serial[13] = "000000000000";
+
+rtslink::DapInfo make_dap_info()
+{
+    rtslink::DapInfo info;
+    info.serial = s_serial;
+    return info;
+}
+
+rtslink::Dap s_dap(s_probe, make_dap_info());
 rtslink::SwdHost s_host(s_probe);
 rtslink::UsbCherryUsb s_usb(s_dap);
-
-// The USB serial number: the device MAC, so two probes on one host stay apart.
-char s_serial[13] = "000000000000";
 
 void read_serial(void)
 {

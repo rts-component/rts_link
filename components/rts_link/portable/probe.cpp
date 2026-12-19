@@ -90,8 +90,16 @@ bool Probe::is_owned_by(const void *owner) const noexcept
            (owner_.load(std::memory_order_acquire) == owner);
 }
 
+bool Probe::is_owned() const noexcept
+{
+    return owner_.load(std::memory_order_acquire) != nullptr;
+}
+
 void Probe::set_swd_config(const SwdConfig &config)
 {
+    if (!is_owned()) {
+        return;
+    }
     swd_config_ = config;
     if (swd_config_.turnaround_cycles == 0) {
         swd_config_.turnaround_cycles = 1;
@@ -100,6 +108,9 @@ void Probe::set_swd_config(const SwdConfig &config)
 
 void Probe::set_pins(uint8_t value, uint8_t select)
 {
+    if (!is_owned()) {
+        return;
+    }
     if ((select & (1u << DAP_SWJ_SWCLK_TCK)) != 0) {
         swclk_write((value & (1u << DAP_SWJ_SWCLK_TCK)) != 0);
     }
@@ -114,6 +125,9 @@ void Probe::set_pins(uint8_t value, uint8_t select)
 
 void Probe::swj_sequence(uint32_t count, const uint8_t *data)
 {
+    if (!is_owned()) {
+        return;
+    }
     swdio_set_output(true);
     for (uint32_t bit_index = 0; bit_index < count; ++bit_index) {
         const uint32_t bit = (data[bit_index / 8u] >> (bit_index % 8u)) & 1u;
@@ -123,6 +137,9 @@ void Probe::swj_sequence(uint32_t count, const uint8_t *data)
 
 void Probe::swd_sequence(uint32_t info, const uint8_t *swdo, uint8_t *swdi)
 {
+    if (!is_owned()) {
+        return;
+    }
     uint32_t remaining = info & SWD_SEQUENCE_CLK;
     if (remaining == 0) {
         remaining = 64;
@@ -157,6 +174,9 @@ void Probe::swd_sequence(uint32_t info, const uint8_t *swdo, uint8_t *swdi)
 
 uint8_t Probe::swd_transfer(uint32_t request, uint32_t *data)
 {
+    if (!is_owned()) {
+        return 0;
+    }
     uint32_t parity = 0;
     write_bit(*this, 1);
     for (uint32_t bit_index = 0; bit_index < 4; ++bit_index) {
@@ -212,18 +232,7 @@ uint8_t Probe::swd_transfer(uint32_t request, uint32_t *data)
             }
             write_bit(*this, parity);
         }
-
-        if (swd_config_.idle_cycles != 0) {
-            swdio_write(false);
-            for (uint32_t cycle = swd_config_.idle_cycles; cycle != 0; --cycle) {
-                clock_cycle(*this);
-            }
-        }
-        swdio_write(true);
-        return static_cast<uint8_t>(ack);
-    }
-
-    if (ack == DAP_TRANSFER_WAIT || ack == DAP_TRANSFER_FAULT) {
+    } else if (ack == DAP_TRANSFER_WAIT || ack == DAP_TRANSFER_FAULT) {
         if (swd_config_.always_data_phase && ((request & DAP_TRANSFER_RnW) != 0)) {
             for (uint32_t cycle = 0; cycle < 33; ++cycle) {
                 clock_cycle(*this);
@@ -239,14 +248,20 @@ uint8_t Probe::swd_transfer(uint32_t request, uint32_t *data)
                 clock_cycle(*this);
             }
         }
-        swdio_write(true);
-        return static_cast<uint8_t>(ack);
+    } else {
+        for (uint32_t cycle = swd_config_.turnaround_cycles + 33u; cycle != 0; --cycle) {
+            clock_cycle(*this);
+        }
+        swdio_set_output(true);
     }
 
-    for (uint32_t cycle = swd_config_.turnaround_cycles + 33u; cycle != 0; --cycle) {
-        clock_cycle(*this);
+    // Idle clocks are part of every transfer, regardless of the ACK response.
+    if (swd_config_.idle_cycles != 0) {
+        swdio_write(false);
+        for (uint32_t cycle = swd_config_.idle_cycles; cycle != 0; --cycle) {
+            clock_cycle(*this);
+        }
     }
-    swdio_set_output(true);
     swdio_write(true);
     return static_cast<uint8_t>(ack);
 }

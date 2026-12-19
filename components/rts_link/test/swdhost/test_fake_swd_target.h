@@ -46,6 +46,7 @@ public:
     void set_power_ack(bool ack) { power_ack_ = ack; }
     void set_sticky_error(bool set) { sticky_error_ = set; }
     void set_init_succeeds(bool value) { init_succeeds_ = value; }
+    void set_has_reset_pin(bool value) { has_reset_pin_ = value; }
     void set_read_bits(const std::vector<uint8_t> &bits)
     {
         rx_bits_ = bits;
@@ -174,6 +175,8 @@ public:
     uint8_t read_pins() override { return 0; }
 
     void reset_target() override { ++reset_pin_pulses_; }
+
+    bool has_reset_pin() const override { return has_reset_pin_; }
 
     void delay_us(uint32_t us) override
     {
@@ -445,6 +448,10 @@ private:
         case rtslink::cm::kAircrAddress:
             if (((value >> 16) == 0x05FAu) && ((value & 4u) != 0)) {
                 ++system_reset_requests_;
+                const uint32_t demcr = word(rtslink::cm::kDemcrAddress);
+                if ((demcr & rtslink::cm::kDemcrVcCoreReset) != 0) {
+                    halted_ = true;
+                }
             }
             return;
         default:
@@ -457,6 +464,7 @@ private:
     uint32_t idcode_ = kDefaultIdcode;
     bool silent_ = false;
     bool init_succeeds_ = true;
+    bool has_reset_pin_ = true;
     uint32_t clock_hz_ = 0;
     bool swclk_high_ = false;
     bool swdio_output_ = true;

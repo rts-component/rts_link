@@ -24,7 +24,6 @@ idf_component_register(
         efuse
         esp_hw_support
         esp_timer
-        python
 )
 
 # PUBLIC: the application entry point (main/main.cpp) picks the probe

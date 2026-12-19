@@ -54,5 +54,30 @@ else()
     target_compile_options(swd_host_tests PRIVATE -Wall -Wextra -Werror)
 endif()
 
+add_executable(rts_link_parser_tests
+    test_parsers.cpp
+    ../../flasher/elf.cpp
+    ../../flasher/flm.cpp
+    ../../flasher/hex.cpp
+)
+
+target_include_directories(rts_link_parser_tests PRIVATE
+    ../../flasher
+    ../../dap
+)
+
+target_compile_definitions(rts_link_parser_tests PRIVATE
+    RTS_LINK_TEST_DATA_DIR="${CMAKE_CURRENT_LIST_DIR}/.."
+)
+
+target_link_libraries(rts_link_parser_tests PRIVATE unity)
+
+if(MSVC)
+    target_compile_options(rts_link_parser_tests PRIVATE /W4)
+else()
+    target_compile_options(rts_link_parser_tests PRIVATE -Wall -Wextra -Werror)
+endif()
+
 enable_testing()
 add_test(NAME swd_host COMMAND swd_host_tests)
+add_test(NAME rts_link_parsers COMMAND rts_link_parser_tests)

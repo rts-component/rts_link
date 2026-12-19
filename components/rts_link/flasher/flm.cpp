@@ -38,6 +38,7 @@ constexpr uint32_t kMaxFlashDeviceSize = 16 * 1024;
 constexpr uint32_t kDeviceAddressOffset = 132;
 constexpr uint32_t kDeviceSizeOffset = 136;
 constexpr uint32_t kDevicePageSizeOffset = 140;
+constexpr uint32_t kDeviceEmptyValueOffset = 148;
 constexpr uint32_t kDeviceProgramTimeoutOffset = 152;
 constexpr uint32_t kDeviceEraseTimeoutOffset = 156;
 constexpr uint32_t kDeviceSectorsOffset = 160;
@@ -85,6 +86,7 @@ void FlmImage::clear()
     page_size_ = 0;
     program_timeout_ms_ = 0;
     erase_timeout_ms_ = 0;
+    empty_value_ = 0xFF;
     ram_address_ = 0x20000000;
     init_ = 0;
     uninit_ = 0;
@@ -104,6 +106,7 @@ void FlmImage::decode_device()
     device_address_ = read32(device.data() + kDeviceAddressOffset);
     device_size_ = read32(device.data() + kDeviceSizeOffset);
     page_size_ = read32(device.data() + kDevicePageSizeOffset);
+    empty_value_ = device[kDeviceEmptyValueOffset];
     program_timeout_ms_ = read32(device.data() + kDeviceProgramTimeoutOffset);
     erase_timeout_ms_ = read32(device.data() + kDeviceEraseTimeoutOffset);
 
@@ -289,6 +292,21 @@ bool FlmImage::load(const char *path)
 
     loaded_ = true;
     return true;
+}
+
+bool FlmImage::covers(uint32_t address, uint32_t size) const
+{
+    if (size == 0) {
+        return true;
+    }
+    if (device_size_ == 0) {
+        return false;
+    }
+    const uint64_t start = address;
+    const uint64_t end = static_cast<uint64_t>(address) + size;
+    const uint64_t base = device_address_;
+    const uint64_t limit = base + device_size_;
+    return (start >= base) && (end <= limit);
 }
 
 } // namespace rtslink

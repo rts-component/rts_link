@@ -14,6 +14,9 @@ namespace {
 constexpr const char *kTag = "probe";
 constexpr uint32_t kHalfPeriodOverheadCycles = 17;
 constexpr uint32_t kLoopCyclesX10 = 26;
+// Keeps a very low requested frequency from turning every half clock into a
+// multi-second busy loop.
+constexpr uint32_t kMaxDelayUnits = 100000;
 
 __attribute__((always_inline)) inline void delay_cycles(uint32_t units)
 {
@@ -81,20 +84,27 @@ void Esp32Probe::deinit_impl()
 void Esp32Probe::set_clock(uint32_t hz)
 {
     clock_hz_ = hz;
-    const uint32_t half_period =
-        (hz == 0) ? 0 : static_cast<uint32_t>(esp_clk_cpu_freq()) / (2u * hz);
+    if (hz == 0) {
+        delay_units_ = 1;
+        return;
+    }
+    const uint64_t half_period =
+        static_cast<uint64_t>(esp_clk_cpu_freq()) / (2ULL * static_cast<uint64_t>(hz));
 
     if (half_period <= kHalfPeriodOverheadCycles + (kLoopCyclesX10 / 10u)) {
         delay_units_ = 1;
         return;
     }
 
-    const uint32_t budget = half_period - kHalfPeriodOverheadCycles;
-    uint32_t units = ((budget * 10u) + (kLoopCyclesX10 / 2u)) / kLoopCyclesX10;
+    const uint64_t budget = half_period - kHalfPeriodOverheadCycles;
+    uint64_t units = ((budget * 10u) + (kLoopCyclesX10 / 2u)) / kLoopCyclesX10;
     if (units == 0) {
         units = 1;
     }
-    delay_units_ = units;
+    if (units > kMaxDelayUnits) {
+        units = kMaxDelayUnits;
+    }
+    delay_units_ = static_cast<uint32_t>(units);
 }
 
 void Esp32Probe::swclk_write(bool high)

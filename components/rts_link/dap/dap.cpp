@@ -24,9 +24,26 @@ inline void put32(uint8_t *p, uint32_t v)
     p[3] = static_cast<uint8_t>(v >> 24);
 }
 
-inline uint8_t string_info(const char *str, uint8_t *out)
+inline uint32_t pack_lengths(size_t consumed, size_t written)
 {
-    if (str == nullptr || str[0] == '\0') {
+    return (static_cast<uint32_t>(consumed) << 16) |
+           static_cast<uint32_t>(written);
+}
+
+// Error payload: a single DAP_ERROR status byte. Handlers return the request
+// bytes they consumed so ExecuteCommands can move on to the next command.
+inline uint32_t error_result(size_t consumed, uint8_t *resp, size_t resp_capacity)
+{
+    if (resp_capacity >= 1) {
+        resp[0] = DAP_ERROR;
+        return pack_lengths(consumed, 1);
+    }
+    return pack_lengths(consumed, 0);
+}
+
+inline uint8_t string_info(const char *str, uint8_t *out, size_t capacity)
+{
+    if (str == nullptr || str[0] == '\0' || capacity == 0) {
         return 0;
     }
     // CMSIS-DAP includes the terminating null in the reported length.
@@ -34,7 +51,11 @@ inline uint8_t string_info(const char *str, uint8_t *out)
     if (length > 255) {
         length = 255;
     }
+    if (length > capacity) {
+        length = capacity;
+    }
     std::memcpy(out, str, length);
+    out[length - 1] = '\0';
     return static_cast<uint8_t>(length);
 }
 
@@ -59,6 +80,128 @@ inline bool all_bits_set(uint32_t count, const uint8_t *data)
 // Line reset is >= 50 SWCLK cycles with SWDIO high.
 constexpr uint32_t kLineResetMinBits = 50;
 constexpr uint32_t kIdleCyclesAfterReset = 2;
+
+// The bit-banged probe tops out around 10 MHz. Clamping here also keeps the
+// delay computation in the port free of 32-bit overflows for hostile values.
+constexpr uint32_t kMinSwjClockHz = 1000u;
+constexpr uint32_t kMaxSwjClockHz = 50u * 1000u * 1000u;
+
+// SWJ_Sequence request payload: count byte followed by count/8 data bytes.
+bool scan_swj_sequence(const uint8_t *req, size_t req_size, size_t &consumed)
+{
+    if (req_size < 1) {
+        return false;
+    }
+    uint32_t count = req[0];
+    if (count == 0) {
+        count = 256;
+    }
+    const size_t bytes = (count + 7u) >> 3;
+    if (req_size - 1 < bytes) {
+        return false;
+    }
+    consumed = 1 + bytes;
+    return true;
+}
+
+// DAP_SWD_Sequence payload: sequence count, then {info, [output data]} entries.
+// Outputs `consumed` (request bytes) and `response_bytes` (status + DIN bytes).
+bool scan_swd_sequence(const uint8_t *req, size_t req_size,
+                       size_t &consumed, size_t &response_bytes)
+{
+    if (req_size < 1) {
+        return false;
+    }
+    const uint32_t sequence_count = req[0];
+    size_t pos = 1;
+    size_t bytes = 1;
+    for (uint32_t i = 0; i < sequence_count; ++i) {
+        if (pos >= req_size) {
+            return false;
+        }
+        const uint8_t info = req[pos++];
+        uint32_t bits = info & SWD_SEQUENCE_CLK;
+        if (bits == 0) {
+            bits = 64;
+        }
+        const size_t data_bytes = (bits + 7u) / 8u;
+        if ((info & SWD_SEQUENCE_DIN) != 0) {
+            bytes += data_bytes;
+        } else {
+            if (req_size - pos < data_bytes) {
+                return false;
+            }
+            pos += data_bytes;
+        }
+    }
+    consumed = pos;
+    response_bytes = bytes;
+    return true;
+}
+
+// DAP_Transfer payload: DAP index, transfer count and the transfer list.
+// Outputs the request bytes consumed and an upper bound of the response bytes
+// (header, one data word per read and one timestamp word per timestamped op).
+bool scan_transfer_requests(const uint8_t *req, size_t req_size,
+                            size_t &consumed, size_t &response_bytes)
+{
+    if (req_size < 2) {
+        return false;
+    }
+    const uint32_t count = req[1];
+    size_t pos = 2;
+    size_t bytes = 2;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (pos >= req_size) {
+            return false;
+        }
+        const uint8_t value = req[pos++];
+        if ((value & DAP_TRANSFER_RnW) != 0) {
+            bytes += 4;
+            if ((value & DAP_TRANSFER_MATCH_VALUE) != 0) {
+                if (req_size - pos < 4) {
+                    return false;
+                }
+                pos += 4;
+            }
+        } else {
+            if (req_size - pos < 4) {
+                return false;
+            }
+            pos += 4;
+        }
+        if ((value & DAP_TRANSFER_TIMESTAMP) != 0) {
+            bytes += 4;
+        }
+    }
+    consumed = pos;
+    response_bytes = bytes;
+    return true;
+}
+
+// DAP_TransferBlock payload: DAP index, 16-bit count, request byte and, for
+// writes, count 32-bit data words.
+bool scan_transfer_block(const uint8_t *req, size_t req_size,
+                         size_t &consumed, size_t &response_bytes)
+{
+    if (req_size < 4) {
+        return false;
+    }
+    const uint32_t count = static_cast<uint32_t>(req[1]) |
+                           (static_cast<uint32_t>(req[2]) << 8);
+    const uint8_t value = req[3];
+    const bool read = (value & DAP_TRANSFER_RnW) != 0;
+    size_t need = 4;
+    if (!read) {
+        need += static_cast<size_t>(count) * 4u;
+        if (req_size < need) {
+            return false;
+        }
+    }
+    consumed = need;
+    response_bytes = read ? (3u + static_cast<size_t>(count) * 4u) : 3u;
+    return true;
+}
 
 } // namespace
 
@@ -116,136 +259,127 @@ bool Dap::command_uses_probe(uint8_t command) const
 }
 
 uint32_t Dap::probe_busy_response(uint8_t command, const uint8_t *req,
-                                  uint8_t *resp) const
+                                  size_t req_size, uint8_t *resp,
+                                  size_t resp_capacity) const
 {
-    uint32_t request_length = 0;
-    uint32_t response_length = 1;
-    resp[0] = DAP_ERROR;
-
     switch (command) {
     case ID_DAP_WriteABORT:
-        request_length = 4;
-        break;
+        return error_result((req_size < 5) ? req_size : 5, resp, resp_capacity);
     case ID_DAP_Delay:
-        request_length = 2;
-        break;
+        return error_result((req_size < 2) ? req_size : 2, resp, resp_capacity);
     case ID_DAP_ResetTarget:
-        response_length = 2;
-        resp[1] = 0;
-        break;
+        if (resp_capacity >= 2) {
+            resp[0] = DAP_ERROR;
+            resp[1] = 0;
+            return pack_lengths(0, 2);
+        }
+        return error_result(0, resp, resp_capacity);
     case ID_DAP_SWJ_Pins:
-        request_length = 6;
+        if (req_size < 6) {
+            return error_result(req_size, resp, resp_capacity);
+        }
+        if (resp_capacity < 1) {
+            return pack_lengths(6, 0);
+        }
         // SWJ_Pins has no status byte to report that the Probe is busy.
         resp[0] = 0;
-        break;
+        return pack_lengths(6, 1);
     case ID_DAP_SWJ_Clock:
-        request_length = 4;
-        break;
+        return error_result((req_size < 4) ? req_size : 4, resp, resp_capacity);
     case ID_DAP_SWJ_Sequence: {
-        uint32_t count = req[0];
-        if (count == 0) {
-            count = 256;
+        size_t consumed = 0;
+        if (!scan_swj_sequence(req, req_size, consumed)) {
+            return error_result(req_size, resp, resp_capacity);
         }
-        request_length = 1u + ((count + 7u) >> 3);
-        break;
+        return error_result(consumed, resp, resp_capacity);
     }
     case ID_DAP_SWD_Configure:
-        request_length = 1;
-        break;
+        return error_result((req_size < 1) ? req_size : 1, resp, resp_capacity);
     case ID_DAP_SWD_Sequence: {
-        const uint32_t sequence_count = req[0];
-        const uint8_t *sequence = req + 1;
-        request_length = 1;
-        for (uint32_t i = 0; i < sequence_count; ++i) {
-            const uint32_t info = *sequence++;
-            uint32_t bits = info & SWD_SEQUENCE_CLK;
-            if (bits == 0) {
-                bits = 64;
-            }
-            const uint32_t bytes = (bits + 7u) >> 3;
-            ++request_length;
-            if ((info & SWD_SEQUENCE_DIN) != 0) {
-                response_length += bytes;
-            } else {
-                sequence += bytes;
-                request_length += bytes;
-            }
+        size_t consumed = 0;
+        size_t bytes = 0;
+        if (!scan_swd_sequence(req, req_size, consumed, bytes)) {
+            return error_result(req_size, resp, resp_capacity);
         }
-        break;
+        if (bytes <= resp_capacity) {
+            resp[0] = DAP_ERROR;
+            if (bytes > 1) {
+                std::memset(resp + 1, 0, bytes - 1);
+            }
+            return pack_lengths(consumed, bytes);
+        }
+        return error_result(consumed, resp, resp_capacity);
     }
     case ID_DAP_TransferConfigure:
-        request_length = 5;
-        break;
+        return error_result((req_size < 5) ? req_size : 5, resp, resp_capacity);
     case ID_DAP_Transfer: {
-        const uint32_t count = req[1];
-        const uint8_t *transfer = req + 2;
-        request_length = 2;
-        for (uint32_t i = 0; i < count; ++i) {
-            const uint8_t value = *transfer++;
-            ++request_length;
-            if ((value & DAP_TRANSFER_RnW) != 0) {
-                if ((value & DAP_TRANSFER_MATCH_VALUE) != 0) {
-                    transfer += 4;
-                    request_length += 4;
-                }
-            } else {
-                transfer += 4;
-                request_length += 4;
-            }
+        size_t consumed = 0;
+        size_t bytes = 0;
+        if (!scan_transfer_requests(req, req_size, consumed, bytes)) {
+            consumed = req_size;
         }
-        response_length = 2;
-        resp[0] = 0;
-        resp[1] = DAP_TRANSFER_ERROR;
-        break;
+        if (resp_capacity >= 2) {
+            resp[0] = 0;
+            resp[1] = DAP_TRANSFER_ERROR;
+            return pack_lengths(consumed, 2);
+        }
+        return pack_lengths(consumed, 0);
     }
     case ID_DAP_TransferBlock: {
-        const uint32_t count = static_cast<uint32_t>(req[1]) |
-                               (static_cast<uint32_t>(req[2]) << 8);
-        const uint8_t transfer = req[3];
-        request_length = 4;
-        if ((transfer & DAP_TRANSFER_RnW) == 0) {
-            request_length += count * 4u;
+        size_t consumed = 0;
+        size_t bytes = 0;
+        if (!scan_transfer_block(req, req_size, consumed, bytes)) {
+            consumed = req_size;
         }
-        response_length = 3;
-        resp[0] = 0;
-        resp[1] = 0;
-        resp[2] = DAP_TRANSFER_ERROR;
-        break;
+        if (resp_capacity >= 3) {
+            resp[0] = 0;
+            resp[1] = 0;
+            resp[2] = DAP_TRANSFER_ERROR;
+            return pack_lengths(consumed, 3);
+        }
+        return pack_lengths(consumed, 0);
     }
     default:
-        break;
+        return error_result(req_size, resp, resp_capacity);
     }
-    if ((command == ID_DAP_SWD_Sequence) && (response_length > 1)) {
-        std::memset(resp + 1, 0, response_length - 1);
-    }
-    return (request_length << 16) | response_length;
 }
 
-uint32_t Dap::info(uint8_t id, uint8_t *out)
+uint32_t Dap::info(uint8_t id, uint8_t *out, size_t capacity)
 {
     switch (id) {
     case DAP_ID_VENDOR:
-        return string_info(info_.vendor, out);
+        return string_info(info_.vendor, out, capacity);
     case DAP_ID_PRODUCT:
-        return string_info(info_.product, out);
+        return string_info(info_.product, out, capacity);
     case DAP_ID_SER_NUM:
-        return string_info(info_.serial, out);
+        return string_info(info_.serial, out, capacity);
     case DAP_ID_CMSIS_DAP_VER:
-        return string_info(info_.version, out);
+        return string_info(info_.version, out, capacity);
     case DAP_ID_PRODUCT_FW_VER:
-        return string_info(info_.version, out);
+        return string_info(info_.version, out, capacity);
     case DAP_ID_CAPABILITIES:
+        if (capacity < 1) {
+            return 0;
+        }
         // SWD, Atomic Commands (Queue/Execute), Timestamp.
         out[0] = (1u << 0) | (1u << 4) | (1u << 5);
         return 1;
-    case DAP_ID_TIMESTAMP_CLOCK: {
+    case DAP_ID_TIMESTAMP_CLOCK:
+        if (capacity < 4) {
+            return 0;
+        }
         put32(out, 1000u);
         return 4;
-    }
     case DAP_ID_PACKET_COUNT:
+        if (capacity < 1) {
+            return 0;
+        }
         out[0] = DAP_PACKET_COUNT;
         return 1;
     case DAP_ID_PACKET_SIZE:
+        if (capacity < 2) {
+            return 0;
+        }
         out[0] = static_cast<uint8_t>(DAP_PACKET_SIZE);
         out[1] = static_cast<uint8_t>(DAP_PACKET_SIZE >> 8);
         return 2;
@@ -254,8 +388,15 @@ uint32_t Dap::info(uint8_t id, uint8_t *out)
     }
 }
 
-uint32_t Dap::host_status(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::host_status(const uint8_t *req, size_t req_size,
+                          uint8_t *resp, size_t resp_capacity)
 {
+    if (req_size < 1) {
+        return error_result(req_size, resp, resp_capacity);
+    }
+    if (resp_capacity < 1) {
+        return pack_lengths(1, 0);
+    }
     switch (req[0]) {
     case DAP_DEBUGGER_CONNECTED:
     case DAP_TARGET_RUNNING:
@@ -265,11 +406,18 @@ uint32_t Dap::host_status(const uint8_t *req, uint8_t *resp)
         resp[0] = DAP_ERROR;
         break;
     }
-    return 1;
+    return pack_lengths(1, 1);
 }
 
-uint32_t Dap::connect(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::connect(const uint8_t *req, size_t req_size,
+                      uint8_t *resp, size_t resp_capacity)
 {
+    if (req_size < 1) {
+        return error_result(req_size, resp, resp_capacity);
+    }
+    if (resp_capacity < 1) {
+        return pack_lengths(1, 0);
+    }
     uint8_t port = req[0];
 
     if (port == DAP_PORT_AUTODETECT) {
@@ -307,11 +455,17 @@ uint32_t Dap::connect(const uint8_t *req, uint8_t *resp)
     }
 
     resp[0] = port;
-    return 1;
+    return pack_lengths(1, 1);
 }
 
-uint32_t Dap::disconnect(uint8_t *resp)
+uint32_t Dap::disconnect(const uint8_t *req, size_t req_size,
+                         uint8_t *resp, size_t resp_capacity)
 {
+    (void)req;
+    (void)req_size;
+    if (resp_capacity < 1) {
+        return pack_lengths(0, 0);
+    }
     debug_port_ = DAP_PORT_DISABLED;
     if (probe_owned_) {
         probe_.deinit(this);
@@ -319,35 +473,62 @@ uint32_t Dap::disconnect(uint8_t *resp)
         probe_owned_ = false;
     }
     resp[0] = DAP_OK;
-    return 1;
+    return pack_lengths(0, 1);
 }
 
-uint32_t Dap::write_abort(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::write_abort(const uint8_t *req, size_t req_size,
+                          uint8_t *resp, size_t resp_capacity)
 {
+    if (req_size < 5) {
+        return error_result(req_size, resp, resp_capacity);
+    }
     uint32_t data = le32(req + 1);
     probe_.swd_transfer(DP_ABORT, &data);
+    if (resp_capacity < 1) {
+        return pack_lengths(5, 0);
+    }
     resp[0] = DAP_OK;
-    return 1;
+    return pack_lengths(5, 1);
 }
 
-uint32_t Dap::delay(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::delay(const uint8_t *req, size_t req_size,
+                    uint8_t *resp, size_t resp_capacity)
 {
+    if (req_size < 2) {
+        return error_result(req_size, resp, resp_capacity);
+    }
     uint32_t us = static_cast<uint32_t>(req[0]) | (static_cast<uint32_t>(req[1]) << 8);
     probe_.delay_us(us);
+    if (resp_capacity < 1) {
+        return pack_lengths(2, 0);
+    }
     resp[0] = DAP_OK;
-    return 1;
+    return pack_lengths(2, 1);
 }
 
-uint32_t Dap::reset_target(uint8_t *resp)
+uint32_t Dap::reset_target(const uint8_t *req, size_t req_size,
+                           uint8_t *resp, size_t resp_capacity)
 {
+    (void)req;
+    (void)req_size;
+    if (resp_capacity < 2) {
+        return error_result(0, resp, resp_capacity);
+    }
     probe_.reset_target();
     resp[0] = DAP_OK;
     resp[1] = 0; // Leave the target running.
-    return 2;
+    return pack_lengths(0, 2);
 }
 
-uint32_t Dap::swj_pins(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::swj_pins(const uint8_t *req, size_t req_size,
+                       uint8_t *resp, size_t resp_capacity)
 {
+    if (req_size < 6) {
+        return error_result(req_size, resp, resp_capacity);
+    }
+    if (resp_capacity < 1) {
+        return pack_lengths(6, 0);
+    }
     const uint8_t value = req[0];
     const uint8_t select = req[1];
     uint32_t wait_us = le32(req + 2);
@@ -368,25 +549,45 @@ uint32_t Dap::swj_pins(const uint8_t *req, uint8_t *resp)
     }
 
     resp[0] = probe_.read_pins();
-    return 1;
+    return pack_lengths(6, 1);
 }
 
-uint32_t Dap::swj_clock(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::swj_clock(const uint8_t *req, size_t req_size,
+                        uint8_t *resp, size_t resp_capacity)
 {
-    const uint32_t hz = le32(req);
+    if (req_size < 4) {
+        return error_result(req_size, resp, resp_capacity);
+    }
+    if (resp_capacity < 1) {
+        return pack_lengths(4, 0);
+    }
+    uint32_t hz = le32(req);
     if (hz == 0) {
         resp[0] = DAP_ERROR;
-        return 1;
+        return pack_lengths(4, 1);
+    }
+    if (hz < kMinSwjClockHz) {
+        hz = kMinSwjClockHz;
+    } else if (hz > kMaxSwjClockHz) {
+        hz = kMaxSwjClockHz;
     }
     clock_hz_ = hz;
     clock_configured_ = true;
     probe_.set_clock(hz);
     resp[0] = DAP_OK;
-    return 1;
+    return pack_lengths(4, 1);
 }
 
-uint32_t Dap::swj_sequence(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::swj_sequence(const uint8_t *req, size_t req_size,
+                           uint8_t *resp, size_t resp_capacity)
 {
+    size_t consumed = 0;
+    if (!scan_swj_sequence(req, req_size, consumed)) {
+        return error_result(req_size, resp, resp_capacity);
+    }
+    if (resp_capacity < 1) {
+        return pack_lengths(consumed, 0);
+    }
     uint32_t count = req[0];
     if (count == 0) {
         count = 256;
@@ -403,64 +604,83 @@ uint32_t Dap::swj_sequence(const uint8_t *req, uint8_t *resp)
     }
 
     resp[0] = DAP_OK;
-    const uint32_t request_length = ((count + 7u) >> 3) + 1u;
-    return (request_length << 16) | 1u;
+    return pack_lengths(consumed, 1);
 }
 
-uint32_t Dap::swd_configure(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::swd_configure(const uint8_t *req, size_t req_size,
+                            uint8_t *resp, size_t resp_capacity)
 {
+    if (req_size < 1) {
+        return error_result(req_size, resp, resp_capacity);
+    }
+    if (resp_capacity < 1) {
+        return pack_lengths(1, 0);
+    }
     const uint8_t value = req[0];
     swd_config_.turnaround_cycles = static_cast<uint8_t>((value & 0x03u) + 1u);
     swd_config_.always_data_phase = (value & 0x04u) != 0;
     probe_.set_swd_config(swd_config_);
     resp[0] = DAP_OK;
-    return 1;
+    return pack_lengths(1, 1);
 }
 
-uint32_t Dap::swd_sequence(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::swd_sequence(const uint8_t *req, size_t req_size,
+                           uint8_t *resp, size_t resp_capacity)
 {
-    resp[0] = DAP_OK;
+    size_t consumed = 0;
+    size_t response_bytes = 0;
+    if (!scan_swd_sequence(req, req_size, consumed, response_bytes)) {
+        return error_result(req_size, resp, resp_capacity);
+    }
+    if (response_bytes > resp_capacity) {
+        // Refuse the command rather than truncating DIN data mid-sequence.
+        return error_result(consumed, resp, resp_capacity);
+    }
 
+    resp[0] = DAP_OK;
     uint8_t *out = resp + 1;
-    uint32_t request_count = 1;
-    uint32_t response_count = 1;
-    uint32_t sequence_count = *req++;
+    const uint8_t *cursor = req;
+    uint32_t sequence_count = *cursor++;
 
     while (sequence_count-- != 0) {
-        const uint32_t sequence_info = *req++;
+        const uint32_t sequence_info = *cursor++;
         uint32_t bits = sequence_info & SWD_SEQUENCE_CLK;
         if (bits == 0) {
             bits = 64;
         }
         const uint32_t bytes = (bits + 7u) / 8u;
 
-        probe_.swd_sequence(sequence_info, req, out);
+        probe_.swd_sequence(sequence_info, cursor, out);
 
         if (sequence_info & SWD_SEQUENCE_DIN) {
-            request_count += 1;
             out += bytes;
-            response_count += bytes;
         } else {
-            if (bits >= kLineResetMinBits && all_bits_set(bits, req)) {
+            if (bits >= kLineResetMinBits && all_bits_set(bits, cursor)) {
                 const uint8_t idle = 0x00;
                 probe_.swj_sequence(kIdleCyclesAfterReset, &idle);
             }
-            req += bytes;
-            request_count += bytes + 1;
+            cursor += bytes;
         }
     }
 
-    return (request_count << 16) | response_count;
+    return pack_lengths(consumed, response_bytes);
 }
 
-uint32_t Dap::transfer_configure(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::transfer_configure(const uint8_t *req, size_t req_size,
+                                 uint8_t *resp, size_t resp_capacity)
 {
+    if (req_size < 5) {
+        return error_result(req_size, resp, resp_capacity);
+    }
+    if (resp_capacity < 1) {
+        return pack_lengths(5, 0);
+    }
     swd_config_.idle_cycles = req[0];
     retry_count_ = static_cast<uint16_t>(req[1]) | (static_cast<uint16_t>(req[2]) << 8);
     match_retry_ = static_cast<uint16_t>(req[3]) | (static_cast<uint16_t>(req[4]) << 8);
     probe_.set_swd_config(swd_config_);
     resp[0] = DAP_OK;
-    return 1;
+    return pack_lengths(5, 1);
 }
 
 uint8_t Dap::swd_transfer(uint32_t request, uint32_t *data)
@@ -508,13 +728,33 @@ uint8_t Dap::swd_transfer_retry(uint32_t request, uint32_t *data)
     return ack;
 }
 
-uint32_t Dap::transfer_swd(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::transfer_swd(const uint8_t *req, size_t req_size,
+                           uint8_t *resp, size_t resp_capacity)
 {
-    const uint8_t *request_head = req;
-    uint8_t *response_head = resp;
+    size_t consumed = 0;
+    size_t response_bytes = 0;
+    if (!scan_transfer_requests(req, req_size, consumed, response_bytes)) {
+        if (resp_capacity >= 2) {
+            resp[0] = 0;
+            resp[1] = DAP_TRANSFER_ERROR;
+            return pack_lengths(req_size, 2);
+        }
+        return pack_lengths(req_size, 0);
+    }
+    if ((response_bytes > resp_capacity) || (resp_capacity < 2)) {
+        // The response would not fit in the host's packet; reject the whole
+        // transfer instead of writing past the response buffer.
+        if (resp_capacity >= 2) {
+            resp[0] = 0;
+            resp[1] = DAP_TRANSFER_ERROR;
+            return pack_lengths(consumed, 2);
+        }
+        return pack_lengths(consumed, 0);
+    }
 
+    uint8_t *response_head = resp;
     uint32_t response_count = 0;
-    uint8_t response_value = 0;
+    uint8_t response_value = DAP_TRANSFER_OK;
     resp += 2;
 
     abort_ = false;
@@ -666,15 +906,36 @@ done:
     response_head[0] = static_cast<uint8_t>(response_count);
     response_head[1] = response_value;
 
-    return (static_cast<uint32_t>(req - request_head) << 16) |
-           static_cast<uint32_t>(resp - response_head);
+    return pack_lengths(consumed, static_cast<uint32_t>(resp - response_head));
 }
 
-uint32_t Dap::transfer_block_swd(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::transfer_block_swd(const uint8_t *req, size_t req_size,
+                                 uint8_t *resp, size_t resp_capacity)
 {
+    size_t consumed = 0;
+    size_t response_bytes = 0;
+    if (!scan_transfer_block(req, req_size, consumed, response_bytes)) {
+        if (resp_capacity >= 3) {
+            resp[0] = 0;
+            resp[1] = 0;
+            resp[2] = DAP_TRANSFER_ERROR;
+            return pack_lengths(req_size, 3);
+        }
+        return pack_lengths(req_size, 0);
+    }
+    if ((response_bytes > resp_capacity) || (resp_capacity < 3)) {
+        if (resp_capacity >= 3) {
+            resp[0] = 0;
+            resp[1] = 0;
+            resp[2] = DAP_TRANSFER_ERROR;
+            return pack_lengths(consumed, 3);
+        }
+        return pack_lengths(consumed, 0);
+    }
+
     uint8_t *response_head = resp;
     uint32_t response_count = 0;
-    uint8_t response_value = 0;
+    uint8_t response_value = DAP_TRANSFER_OK;
     resp += 3;
 
     abort_ = false;
@@ -684,11 +945,7 @@ uint32_t Dap::transfer_block_swd(const uint8_t *req, uint8_t *resp)
                              (static_cast<uint32_t>(req[1]) << 8);
     req += 2;
 
-    if (request_count == 0) {
-        goto done;
-    }
-
-    {
+    if (request_count != 0) {
         const uint32_t request_value = *req++;
 
         if ((request_value & DAP_TRANSFER_RnW) != 0) {
@@ -701,6 +958,9 @@ uint32_t Dap::transfer_block_swd(const uint8_t *req, uint8_t *resp)
             }
 
             while (request_count-- != 0) {
+                if (abort_) {
+                    break;
+                }
                 uint32_t value = request_value;
                 if ((request_count == 0) && ((request_value & DAP_TRANSFER_APnDP) != 0)) {
                     value = DP_RDBUFF | DAP_TRANSFER_RnW;
@@ -716,6 +976,9 @@ uint32_t Dap::transfer_block_swd(const uint8_t *req, uint8_t *resp)
             }
         } else {
             while (request_count-- != 0) {
+                if (abort_) {
+                    break;
+                }
                 uint32_t data = le32(req);
                 req += 4;
                 response_value = swd_transfer_retry(request_value, &data);
@@ -724,7 +987,9 @@ uint32_t Dap::transfer_block_swd(const uint8_t *req, uint8_t *resp)
                 }
                 response_count++;
             }
-            response_value = swd_transfer_retry(DP_RDBUFF | DAP_TRANSFER_RnW, nullptr);
+            if (!abort_) {
+                response_value = swd_transfer_retry(DP_RDBUFF | DAP_TRANSFER_RnW, nullptr);
+            }
         }
     }
 
@@ -733,179 +998,216 @@ done:
     response_head[1] = static_cast<uint8_t>(response_count >> 8);
     response_head[2] = response_value;
 
-    return static_cast<uint32_t>(resp - response_head);
+    return pack_lengths(consumed, static_cast<uint32_t>(resp - response_head));
 }
 
-uint32_t Dap::dummy_transfer(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::dummy_transfer(const uint8_t *req, size_t req_size,
+                             uint8_t *resp, size_t resp_capacity)
 {
-    const uint8_t *request_head = req;
-
-    req++; // DAP index
-    uint32_t request_count = *req++;
-
-    for (; request_count != 0; request_count--) {
-        const uint32_t request_value = *req++;
-        if ((request_value & DAP_TRANSFER_RnW) != 0) {
-            if ((request_value & DAP_TRANSFER_MATCH_VALUE) != 0) {
-                req += 4;
-            }
-        } else {
-            req += 4;
-        }
+    size_t consumed = 0;
+    size_t response_bytes = 0;
+    if (!scan_transfer_requests(req, req_size, consumed, response_bytes)) {
+        consumed = req_size;
     }
-
+    if (resp_capacity < 2) {
+        return pack_lengths(consumed, 0);
+    }
     resp[0] = 0; // response count
     resp[1] = 0; // response value
-
-    return (static_cast<uint32_t>(req - request_head) << 16) | 2u;
+    return pack_lengths(consumed, 2);
 }
 
-uint32_t Dap::transfer(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::transfer(const uint8_t *req, size_t req_size,
+                       uint8_t *resp, size_t resp_capacity)
 {
     if (debug_port_ == DAP_PORT_SWD) {
-        return transfer_swd(req, resp);
+        return transfer_swd(req, req_size, resp, resp_capacity);
     }
-    return dummy_transfer(req, resp);
+    return dummy_transfer(req, req_size, resp, resp_capacity);
 }
 
-uint32_t Dap::transfer_block(const uint8_t *req, uint8_t *resp)
+uint32_t Dap::transfer_block(const uint8_t *req, size_t req_size,
+                             uint8_t *resp, size_t resp_capacity)
 {
-    uint32_t num;
-
     if (debug_port_ == DAP_PORT_SWD) {
-        num = transfer_block_swd(req, resp);
-    } else {
-        resp[0] = 0;
-        resp[1] = 0;
-        resp[2] = 0;
-        num = 3;
+        return transfer_block_swd(req, req_size, resp, resp_capacity);
     }
-
-    if ((req[3] & DAP_TRANSFER_RnW) != 0) {
-        num |= 4u << 16;
-    } else {
-        const uint32_t count = static_cast<uint32_t>(req[1]) |
-                               (static_cast<uint32_t>(req[2]) << 8);
-        num |= (4u + count * 4u) << 16;
+    size_t consumed = 0;
+    size_t response_bytes = 0;
+    if (!scan_transfer_block(req, req_size, consumed, response_bytes)) {
+        consumed = req_size;
     }
-
-    return num;
+    if (resp_capacity < 3) {
+        return pack_lengths(consumed, 0);
+    }
+    resp[0] = 0;
+    resp[1] = 0;
+    resp[2] = 0;
+    return pack_lengths(consumed, 3);
 }
 
-uint32_t Dap::process_command(const uint8_t *request, uint8_t *response)
+uint32_t Dap::process_command(const uint8_t *request, size_t request_length,
+                              uint8_t *response, size_t response_capacity)
 {
+    if ((request == nullptr) || (response == nullptr) || (request_length == 0) ||
+        (response_capacity < 2)) {
+        return 0;
+    }
+
     const uint8_t command = request[0];
+    const uint8_t *req = request + 1;
+    const size_t req_size = request_length - 1;
+    uint8_t *resp = response + 1;
+    const size_t resp_capacity = response_capacity - 1;
 
     response[0] = command;
-    const uint8_t *req = request + 1;
-    uint8_t *resp = response + 1;
-    uint32_t num;
+    response[1] = DAP_ERROR;
 
     bool temporary_probe_lease = false;
     if (!probe_owned_ && command_uses_probe(command)) {
         if (!probe_.try_acquire(this)) {
-            num = probe_busy_response(command, req, resp);
-            return (1u << 16) + 1u + num;
+            const uint32_t num =
+                probe_busy_response(command, req, req_size, resp, resp_capacity);
+            return pack_lengths(1 + static_cast<size_t>(num >> 16),
+                                1 + static_cast<size_t>(num & 0xFFFFu));
         }
         temporary_probe_lease = true;
         if (!probe_.init(this)) {
             probe_.deinit(this);
             probe_.release(this);
-            num = probe_busy_response(command, req, resp);
-            return (1u << 16) + 1u + num;
+            const uint32_t num =
+                probe_busy_response(command, req, req_size, resp, resp_capacity);
+            return pack_lengths(1 + static_cast<size_t>(num >> 16),
+                                1 + static_cast<size_t>(num & 0xFFFFu));
         }
     }
 
+    uint32_t num;
     switch (command) {
     case ID_DAP_Info:
-        num = info(req[0], resp + 1);
-        resp[0] = static_cast<uint8_t>(num);
-        return (2u << 16) | (2u + num);
+        if ((req_size < 1) || (resp_capacity < 2)) {
+            num = error_result(req_size, resp, resp_capacity);
+            break;
+        }
+        resp[0] = static_cast<uint8_t>(info(req[0], resp + 1, resp_capacity - 1));
+        num = pack_lengths(1, static_cast<size_t>(1) + resp[0]);
+        break;
 
     case ID_DAP_HostStatus:
-        num = host_status(req, resp);
+        num = host_status(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_Connect:
-        num = connect(req, resp);
+        num = connect(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_Disconnect:
-        num = disconnect(resp);
+        num = disconnect(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_Delay:
-        num = delay(req, resp);
+        num = delay(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_ResetTarget:
-        num = reset_target(resp);
+        num = reset_target(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_SWJ_Pins:
-        num = swj_pins(req, resp);
+        num = swj_pins(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_SWJ_Clock:
-        num = swj_clock(req, resp);
+        num = swj_clock(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_SWJ_Sequence:
-        num = swj_sequence(req, resp);
+        num = swj_sequence(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_SWD_Configure:
-        num = swd_configure(req, resp);
+        num = swd_configure(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_SWD_Sequence:
-        num = swd_sequence(req, resp);
+        num = swd_sequence(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_TransferConfigure:
-        num = transfer_configure(req, resp);
+        num = transfer_configure(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_Transfer:
-        num = transfer(req, resp);
+        num = transfer(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_TransferBlock:
-        num = transfer_block(req, resp);
+        num = transfer_block(req, req_size, resp, resp_capacity);
         break;
     case ID_DAP_WriteABORT:
-        num = write_abort(req, resp);
+        num = write_abort(req, req_size, resp, resp_capacity);
         break;
 
     case ID_DAP_JTAG_Sequence:
     case ID_DAP_JTAG_Configure:
     case ID_DAP_JTAG_IDCODE:
         // JTAG is not wired up on this probe.
-        resp[0] = DAP_ERROR;
-        num = 1;
+        num = error_result(req_size, resp, resp_capacity);
         break;
 
     default:
         response[0] = ID_DAP_Invalid;
-        return (1u << 16) | 1u;
+        return pack_lengths(1, 1);
     }
 
     if (temporary_probe_lease) {
+        probe_.deinit(this);
         probe_.release(this);
     }
-    return (1u << 16) + 1u + num;
+    return pack_lengths(1 + static_cast<size_t>(num >> 16),
+                        1 + static_cast<size_t>(num & 0xFFFFu));
 }
 
-uint32_t Dap::execute_command(const uint8_t *request, uint8_t *response)
+uint32_t Dap::execute_command(const uint8_t *request, size_t request_length,
+                              uint8_t *response, size_t response_capacity)
 {
-    if (request[0] != ID_DAP_ExecuteCommands) {
-        return process_command(request, response);
+    if ((request == nullptr) || (response == nullptr) || (request_length == 0) ||
+        (response_capacity < 2)) {
+        return 0;
+    }
+
+    const uint8_t command = request[0];
+    if ((command != ID_DAP_ExecuteCommands) && (command != ID_DAP_QueueCommands)) {
+        return process_command(request, request_length, response, response_capacity);
+    }
+
+    response[0] = ID_DAP_ExecuteCommands;
+    response[1] = 0;
+    if (request_length < 2) {
+        return pack_lengths(request_length, 2);
     }
 
     const uint32_t count = request[1];
-    response[0] = ID_DAP_ExecuteCommands;
-    response[1] = static_cast<uint8_t>(count);
+    size_t req_pos = 2;
+    size_t resp_pos = 2;
+    uint32_t executed = 0;
 
-    uint32_t total = (2u << 16) | 2u;
-    const uint8_t *req = request + 2;
-    uint8_t *resp = response + 2;
-
-    for (uint32_t i = 0; i < count; i++) {
-        const uint32_t num = process_command(req, resp);
-        total += num;
-        req += static_cast<uint16_t>(num >> 16);
-        resp += static_cast<uint16_t>(num);
+    for (uint32_t i = 0; i < count; ++i) {
+        if (req_pos >= request_length) {
+            break;
+        }
+        // Every sub-response needs at least its command byte and one status
+        // byte. If the packet is full, report how many commands were answered.
+        if (response_capacity - resp_pos < 2) {
+            break;
+        }
+        const uint32_t num = process_command(request + req_pos,
+                                             request_length - req_pos,
+                                             response + resp_pos,
+                                             response_capacity - resp_pos);
+        if (num == 0) {
+            break;
+        }
+        const size_t consumed = num >> 16;
+        const size_t produced = num & 0xFFFFu;
+        req_pos += consumed;
+        resp_pos += produced;
+        executed++;
+        if (consumed == 0) {
+            break;
+        }
     }
 
-    return total;
+    response[1] = static_cast<uint8_t>(executed);
+    return pack_lengths(req_pos, resp_pos);
 }
 
 } // namespace rtslink

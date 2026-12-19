@@ -42,6 +42,9 @@ public:
     virtual void write_nreset(bool high) = 0;
     virtual uint8_t read_pins() = 0;
     virtual void reset_target() = 0;
+    // Ports whose board does not route nRESET return false so callers can fall
+    // back to a core reset request instead of silently doing nothing.
+    virtual bool has_reset_pin() const { return true; }
     virtual void delay_us(uint32_t us) = 0;
 
     // Free running 32-bit millisecond counter.
@@ -55,6 +58,7 @@ protected:
 
 private:
     bool is_owned_by(const void *owner) const noexcept;
+    bool is_owned() const noexcept;
 
     std::atomic<const void *> owner_{nullptr};
     bool initialized_ = false;

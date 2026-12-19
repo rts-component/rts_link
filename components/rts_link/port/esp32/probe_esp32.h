@@ -30,6 +30,7 @@ public:
     void write_nreset(bool high) override;
     uint8_t read_pins() override;
     void reset_target() override;
+    bool has_reset_pin() const override { return nrst_mask_ != 0; }
     void delay_us(uint32_t us) override;
     uint32_t time_tick_ms() override;
 
