@@ -139,8 +139,17 @@ bool AlgorithmRunner::prepare()
 
     page_size_ = flm_.page_size();
     static_base_ = flm_.static_base();
-    buffer_ = align_up(static_base_, 4);
-    stack_top_ = align_up(buffer_ + page_size_ + kAlgoStackSize, 8);
+    // The complete blob (32-byte trampoline + PrgCode + PrgData) owns the
+    // space through blob().size().  Place the page buffer after that complete,
+    // aligned image, never at R9/static_base, and keep stack below SP top.
+    const uint64_t blob_end = static_cast<uint64_t>(flm_.blob_address()) + blob.size();
+    buffer_ = align_up(static_cast<uint32_t>(blob_end), 16u);
+    const uint64_t stack_top64 = static_cast<uint64_t>(buffer_) + page_size_ + kAlgoStackSize;
+    if (blob_end > 0xFFFFFFFFu || buffer_ < flm_.blob_address() ||
+        stack_top64 > 0xFFFFFFFFu) {
+        return false;
+    }
+    stack_top_ = align_up(static_cast<uint32_t>(stack_top64), 8u);
     breakpoint_ = flm_.blob_address(); // first half-word of the blob is BKPT 0
 
     // Stop the core before touching its RAM: a running application keeps using
@@ -166,10 +175,16 @@ bool AlgorithmRunner::prepare()
     if (!echo) {
         return false;
     }
-    const bool uploaded =
-        host_.read_memory(flm_.blob_address(), echo.get(), blob.size()) ==
-            HostStatus::Ok &&
-        std::memcmp(echo.get(), blob.data(), blob.size()) == 0;
+    const HostStatus read_status =
+        host_.read_memory(flm_.blob_address(), echo.get(), blob.size());
+    if (read_status != HostStatus::Ok) {
+        ESP_LOGE(kTag, "flash algorithm upload at 0x%08X could not be read back (%d)",
+                 static_cast<unsigned>(flm_.blob_address()),
+                 static_cast<int>(read_status));
+        return false;
+    }
+
+    const bool uploaded = std::memcmp(echo.get(), blob.data(), blob.size()) == 0;
     if (!uploaded) {
         size_t mismatch = blob.size();
         size_t bad_words = 0;
@@ -437,23 +452,53 @@ bool erase_image(const FirmwareImage &source, AlgorithmRunner &algorithm,
         const uint32_t address = source.region_address(region);
         const uint32_t size = source.region_size(region);
 
+        if (address > 0xFFFFFFFFu - size + 1u) {
+            set_failure(state, Phase::Erasing, Error::EraseFailed);
+            return false;
+        }
+        const uint64_t region_end = static_cast<uint64_t>(address) + size;
         for (uint32_t done = 0; done < size; ) {
             if (cancel_requested.load()) {
                 set_failure(state, Phase::Cancelled, Error::Cancelled);
                 return false;
             }
 
-            const uint32_t current = address + done;
+            const uint64_t current64 = static_cast<uint64_t>(address) + done;
+            if (current64 >= region_end) {
+                set_failure(state, Phase::Erasing, Error::EraseFailed);
+                return false;
+            }
+            const uint32_t current = static_cast<uint32_t>(current64);
             const uint32_t sector = algorithm.sector_start(current);
             const uint32_t sector_length = algorithm.sector_size(current);
+            if (sector_length == 0 || sector > current || sector_length > 0xFFFFFFFFu - sector) {
+                set_failure(state, Phase::Erasing, Error::EraseFailed);
+                return false;
+            }
+            const uint64_t sector_end = static_cast<uint64_t>(sector) + sector_length;
+            if (sector_end <= current64 || sector_end <= static_cast<uint64_t>(address)) {
+                set_failure(state, Phase::Erasing, Error::EraseFailed);
+                return false;
+            }
+
             if (!algorithm.erase_sector(sector)) {
                 set_failure(state, Phase::Erasing, Error::EraseFailed);
                 return false;
             }
-            const uint32_t previous = done;
-            done = (sector + sector_length) - address;
-            if (done > size) done = size;
-            completed += done - previous;
+
+            const uint64_t advance = sector_end > region_end ? region_end : sector_end;
+            const uint64_t previous = address + done;
+            if (advance <= previous) {
+                set_failure(state, Phase::Erasing, Error::EraseFailed);
+                return false;
+            }
+            const uint32_t previous_done = done;
+            done = static_cast<uint32_t>(advance - address);
+            if (done <= previous_done) {
+                set_failure(state, Phase::Erasing, Error::EraseFailed);
+                return false;
+            }
+            completed += done - previous_done;
             update_progress(state, started_at, 0, 20, completed, total);
         }
     }

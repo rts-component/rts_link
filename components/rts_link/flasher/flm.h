@@ -38,11 +38,11 @@ public:
     uint32_t program_page() const { return program_page_; }
     uint32_t verify() const { return verify_; }
 
-    // End of the blob: the base the code uses for its static data (R9), and
-    // where the program buffer is placed.
+    // R9 points to PrgData, which starts after the 32-byte header and PrgCode.
+    // This is deliberately not the end of the uploaded blob.
     uint32_t static_base() const
     {
-        return ram_address_ + static_cast<uint32_t>(blob_.size());
+        return ram_address_ + kBlobHeaderSize + code_size_;
     }
 
     // Geometry and timing out of the FlashDevice descriptor.
@@ -67,6 +67,8 @@ private:
     void clear();
     void decode_device();
 
+    static constexpr uint32_t kBlobHeaderSize = 32;
+
     std::vector<uint8_t> blob_;
     std::vector<uint8_t> flash_device_;
     std::vector<FlashSector> sectors_;
@@ -77,6 +79,7 @@ private:
     uint32_t erase_timeout_ms_ = 0;
     uint8_t empty_value_ = 0xFF;
     uint32_t ram_address_ = 0x20000000;
+    uint32_t code_size_ = 0;
     uint32_t init_ = 0;
     uint32_t uninit_ = 0;
     uint32_t erase_chip_ = 0;

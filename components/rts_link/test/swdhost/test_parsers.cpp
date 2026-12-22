@@ -29,6 +29,7 @@ void test_flm_parses_flash_device_geometry()
 
     TEST_ASSERT_EQUAL_UINT32(0x20000000u, flm.blob_address());
     TEST_ASSERT_EQUAL_UINT32(1032u, flm.blob().size());
+    TEST_ASSERT_EQUAL_UINT32(0x20000400u, flm.static_base());
     TEST_ASSERT_EQUAL_UINT32(0x200001A9u, flm.init());
     TEST_ASSERT_EQUAL_UINT32(0x20000205u, flm.uninit());
     TEST_ASSERT_EQUAL_UINT32(0x200002ADu, flm.erase_sector());
@@ -71,6 +72,13 @@ void test_elf_loads_flm_segments()
     TEST_ASSERT_TRUE(elf.segments()[0].offset <= 18548u);
 }
 
+void test_hex_rejects_missing_file()
+{
+    std::vector<rtslink::HexSegment> segments;
+    TEST_ASSERT_FALSE(rtslink::parse_hex(RTS_LINK_TEST_DATA_DIR "/missing.hex", segments));
+    TEST_ASSERT_TRUE(segments.empty());
+}
+
 void test_hex_parses_into_one_segment_with_expected_checksum()
 {
     std::vector<rtslink::HexSegment> segments;
@@ -91,6 +99,7 @@ int main()
     RUN_TEST(test_flm_parses_flash_device_geometry);
     RUN_TEST(test_flm_range_check_rejects_outside_addresses);
     RUN_TEST(test_elf_loads_flm_segments);
+    RUN_TEST(test_hex_rejects_missing_file);
     RUN_TEST(test_hex_parses_into_one_segment_with_expected_checksum);
     return UNITY_END();
 }

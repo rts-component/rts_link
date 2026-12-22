@@ -88,6 +88,7 @@ void FlmImage::clear()
     erase_timeout_ms_ = 0;
     empty_value_ = 0xFF;
     ram_address_ = 0x20000000;
+    code_size_ = 0;
     init_ = 0;
     uninit_ = 0;
     erase_chip_ = 0;
@@ -110,6 +111,10 @@ void FlmImage::decode_device()
     program_timeout_ms_ = read32(device.data() + kDeviceProgramTimeoutOffset);
     erase_timeout_ms_ = read32(device.data() + kDeviceEraseTimeoutOffset);
 
+    if (device_address_ == 0 || device_size_ == 0 || page_size_ == 0) {
+        return;
+    }
+
     std::vector<FlashSector> raw;
     for (uint32_t offset = kDeviceSectorsOffset;
          offset + kDeviceSectorEntrySize <= device.size();
@@ -120,53 +125,60 @@ void FlmImage::decode_device()
             break;
         }
         if (size == 0) {
-            break;
+            return;
         }
-        FlashSector sector;
-        sector.address = address;
-        sector.size = size;
-        raw.push_back(sector);
+        raw.push_back({address, size});
     }
     if (raw.empty()) {
         return;
     }
 
-    // Normalise the table: Keil usually lists absolute addresses, but vendors
-    // also ship offsets relative to the device start, and a single entry meaning
-    // "uniform sectors of this size from DevAdr". Both have to be turned into a
-    // table that actually covers [DevAdr, DevAdr + szDev).
-    const uint32_t base = device_address_;
-    const bool relative = (raw.front().address < base) ||
-                          ((device_size_ != 0) &&
-                           (raw.front().address >= base + device_size_));
-    if (relative) {
-        for (FlashSector &sector : raw) {
-            sector.address += base;
-        }
+    const uint64_t device_end = static_cast<uint64_t>(device_address_) + device_size_;
+    if (device_end > 0x100000000ULL) {
+        return;
     }
 
-    uint64_t covered = 0;
-    bool uniform = true;
-    for (const FlashSector &sector : raw) {
-        covered += sector.size;
-        if (sector.size != raw.front().size) {
-            uniform = false;
-        }
-    }
-
-    if (uniform && (device_size_ != 0) && (covered < device_size_) &&
-        (raw.front().size != 0)) {
+    // Address 0 in a single-entry table is the uniform-sector shorthand.
+    if (raw.size() == 1 && raw.front().address == 0) {
         const uint32_t step = raw.front().size;
-        for (uint32_t offset = 0; offset < device_size_; offset += step) {
-            FlashSector sector;
-            sector.address = base + offset;
-            sector.size = step;
-            sectors_.push_back(sector);
+        if (step == 0) {
+            return;
+        }
+        for (uint64_t address = device_address_; address < device_end; address += step) {
+            const uint64_t remaining = device_end - address;
+            sectors_.push_back({static_cast<uint32_t>(address),
+                                static_cast<uint32_t>(remaining < step ? remaining : step)});
         }
         return;
     }
 
-    sectors_ = raw;
+    bool relative = raw.front().address < device_address_;
+    if (!relative) {
+        for (const FlashSector &sector : raw) {
+            if (sector.address < device_address_ ||
+                static_cast<uint64_t>(sector.address) >= device_end) {
+                relative = true;
+                break;
+            }
+        }
+    }
+
+    uint64_t expected = device_address_;
+    for (const FlashSector &entry : raw) {
+        const uint64_t address = relative
+            ? static_cast<uint64_t>(device_address_) + entry.address
+            : entry.address;
+        const uint64_t size = entry.size;
+        if (size == 0 || address != expected || address + size > device_end) {
+            sectors_.clear();
+            return;
+        }
+        sectors_.push_back({static_cast<uint32_t>(address), static_cast<uint32_t>(size)});
+        expected = address + size;
+    }
+    if (expected != device_end) {
+        sectors_.clear();
+    }
 }
 
 bool FlmImage::load(const char *path)
@@ -211,6 +223,11 @@ bool FlmImage::load(const char *path)
         reset();
         return false;
     }
+    if (code_bytes.size() > 0xFFFFFFFFu - kBlobHeaderSize) {
+        reset();
+        return false;
+    }
+    code_size_ = static_cast<uint32_t>(code_bytes.size());
 
     std::vector<uint8_t> data_bytes;
     const Section *data = find_section(section_names, sections, "PrgData");
