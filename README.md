@@ -263,13 +263,15 @@ lvgl_port_unlock();
 
 ## GitHub Actions 构建与发布
 
-推送代码或创建 Pull Request 时，GitHub Actions 会使用 ESP-IDF v6.1.1 为 ESP32-S3 编译固件。推送任意 tag 时，编译成功后会自动创建同名 GitHub Release，并附上 OTA 升级文件 `rts-link.upgrade` 和合并烧录镜像 `rts-link.bin`。
+推送代码或创建 Pull Request 时，GitHub Actions 会使用 ESP-IDF v6.1.1 为 ESP32-S3 编译固件。推送任意 tag 时，编译成功后会自动创建同名 GitHub Release，并附上 OTA 升级文件 `rts-link.upgrade`、合并烧录镜像 `rts-link.bin`，以及以上一个 Release 的 `rts-link.upgrade` 为基准生成的差分补丁 `rts-link-delta-from-<base tag>.patch`（由 `tools/make_delta_patch.py` 调用 `detools` 生成）。
 
 ## 在线固件升级
 
-主界面的“固件升级”入口会查询 GitHub 最新 Release；确认后可升级，或在版本相同时重新安装以便测试。升级使用 HTTPS 下载 Release 中的 `rts-link.upgrade`，将 OTA 与 HTTP 接收缓冲区设为 32 KiB 并使用 PSRAM（合计约占用 64 KiB），页面显示下载进度，校验通过后自动重启并启动新固件。Wi-Fi 关闭省电模式以避免低功耗对网络性能的影响（功耗会增加）；凭据保存在 NVS，重启后会自动连接。新固件首次启动正常后会确认升级，异常重启则由 bootloader 回滚。
+主界面的“固件升级”入口会查询 GitHub 最新 Release；确认后可升级，或在版本相同时重新安装以便测试。设备优先使用与当前版本匹配的差分补丁 `rts-link-delta-from-v<当前版本>.patch`（`espressif/esp_delta_ota`）：先校验补丁头中的 magic 与当前运行分区的 SHA-256，再边下载边将补丁还原并写入备用 OTA 分区；没有匹配补丁或差分升级失败时自动回退到完整包 `rts-link.upgrade`。完整包使用 HTTPS 下载，将 OTA 与 HTTP 接收缓冲区设为 32 KiB 并使用 PSRAM（合计约占用 64 KiB），页面显示下载进度，校验通过后自动重启并启动新固件。Wi-Fi 关闭省电模式以避免低功耗对网络性能的影响（功耗会增加）；凭据保存在 NVS，重启后会自动连接。新固件首次启动正常后会确认升级，异常重启则由 bootloader 回滚。
 
-串口日志会在升级开始时记录 Wi‑Fi RSSI、信道和省电模式。`OTA timing chunk` 会逐块记录 `receive-phase`（HTTP 数据到达事件前的耗时）和 `post-receive`（数据到达后至 OTA 调用返回的耗时，主要包含 Flash 写入）；这些是用于定位瓶颈的近似值。`OTA timing summary` 汇总各阶段耗时。
+差分升级需要当前固件本身已包含 `esp_delta_ota` 支持，因此升级到首个支持差分的版本仍需完整包，之后的版本才能使用补丁。补丁只对生成它的基准版本有效（CI 目前只生成上一个 Release 到当前版本的补丁），其他版本会回退到完整包。
+
+串口日志会在升级开始时记录 Wi‑Fi RSSI、信道和省电模式。完整包升级的 `OTA timing chunk` 会逐块记录 `receive-phase`（HTTP 数据到达事件前的耗时）和 `post-receive`（数据到达后至 OTA 调用返回的耗时，主要包含 Flash 写入）；这些是用于定位瓶颈的近似值。`OTA timing summary` 汇总完整包各阶段耗时，差分升级则输出 `Delta OTA summary`（补丁字节数、总耗时和结果）。
 
 OTA 使用双应用分区。首次启用此功能必须通过 USB 完整烧录一次（包含新的分区表和 bootloader）；之后才可在线升级。
 

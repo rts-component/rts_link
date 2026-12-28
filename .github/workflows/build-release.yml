@@ -22,12 +22,40 @@ jobs:
           path: .
           command: idf.py build && idf.py merge-bin -o rts-link.bin
 
+      - name: Set up Python for delta patch
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Prepare release assets
         if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir release-assets
           cp build/rts-link.bin release-assets/
           cp build/rts_link.bin release-assets/rts-link.upgrade
+
+          base_tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name' 2>/dev/null || true)
+          if [ -z "$base_tag" ] || [ "$base_tag" = "$GITHUB_REF_NAME" ]; then
+            echo "No previous release found; skipping delta patch"
+            exit 0
+          fi
+
+          mkdir base-release
+          if ! gh release download "$base_tag" --repo "$GITHUB_REPOSITORY" \
+              --pattern rts-link.upgrade --dir base-release; then
+            echo "Previous release $base_tag has no rts-link.upgrade; skipping delta patch"
+            exit 0
+          fi
+
+          python3 -m pip install --disable-pip-version-check 'detools>=0.53.1' esptool
+          python3 tools/make_delta_patch.py \
+            --chip esp32s3 \
+            --base-binary base-release/rts-link.upgrade \
+            --new-binary build/rts_link.bin \
+            --patch-file "release-assets/rts-link-delta-from-${base_tag}.patch"
 
       - name: Upload release assets
         if: startsWith(github.ref, 'refs/tags/')

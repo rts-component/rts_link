@@ -68,6 +68,7 @@ idf_component_register(
         lwip
         fatfs
         esp_https_ota
+        esp_delta_ota
         app_update
         heap
         mbedtls
