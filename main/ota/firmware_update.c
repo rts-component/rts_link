@@ -504,6 +504,17 @@ static esp_err_t delta_read_exact(esp_http_client_handle_t client,
     return ESP_OK;
 }
 
+static void format_sha256_hex(char output[DELTA_SHA256_SIZE * 2 + 1],
+                              const uint8_t *sha256)
+{
+    static const char digits[] = "0123456789abcdef";
+    for (size_t i = 0; i < DELTA_SHA256_SIZE; i++) {
+        output[i * 2] = digits[sha256[i] >> 4];
+        output[i * 2 + 1] = digits[sha256[i] & 0x0f];
+    }
+    output[DELTA_SHA256_SIZE * 2] = '\0';
+}
+
 static esp_err_t verify_delta_patch_header(const uint8_t *header,
                                            const uint8_t *running_sha)
 {
@@ -514,8 +525,14 @@ static esp_err_t verify_delta_patch_header(const uint8_t *header,
         return ESP_ERR_INVALID_RESPONSE;
     }
     if (memcmp(header + sizeof(magic), running_sha, DELTA_SHA256_SIZE) != 0) {
+        char patch_sha_hex[DELTA_SHA256_SIZE * 2 + 1];
+        char running_sha_hex[DELTA_SHA256_SIZE * 2 + 1];
+        format_sha256_hex(patch_sha_hex, header + sizeof(magic));
+        format_sha256_hex(running_sha_hex, running_sha);
         ESP_LOGE(TAG,
-                 "delta patch base digest does not match running firmware");
+                 "delta patch base digest does not match running firmware "
+                 "(patch=%s, running=%s)",
+                 patch_sha_hex, running_sha_hex);
         return ESP_ERR_INVALID_VERSION;
     }
     return ESP_OK;
