@@ -261,6 +261,10 @@ lvgl_port_unlock();
 
 新增硬件用例写在 `test_swdhost_device.cpp` 并加进 `RUN_TEST` 列表；设备端用例在 PC 侧编译时被 `SWDHOST_TEST_NO_MAIN` 排除。测试 pattern 不要用 256 字节周期的序列——那会让「跨窗口回卷」看起来像正确的（1024 是 256 的整数倍）。
 
+## GitHub Actions 构建与发布
+
+推送代码或创建 Pull Request 时，GitHub Actions 会使用 ESP-IDF v6.1.1 为 ESP32-S3 编译固件。推送任意 tag 时，编译成功后会自动创建同名 GitHub Release，并附上合并烧录镜像 `rts_link-flash.bin`、应用镜像、bootloader 和分区表。
+
 ## 脚本控制台（PikaPython + CDC）
 
 固件把 USB 做成复合设备：接口 0/1 是 CMSIS-DAP（WinUSB），接口 2/3 是 CDC-ACM。主机上会多出一个串口（Windows 显示为“USB 串行设备 (COMx)”），打开它就是一个 PikaPython REPL。
