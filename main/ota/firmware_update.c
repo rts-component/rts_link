@@ -8,15 +8,19 @@
 #include "cJSON.h"
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "esp_timer.h"
+#include "esp_wifi.h"
 
 #define LATEST_RELEASE_URL "https://api.github.com/repos/rts-component/rts_link/releases/latest"
 #define RELEASE_ASSET_PREFIX "https://github.com/rts-component/rts_link/releases/download/"
-#define RELEASE_ASSET_NAME "rts_link.bin"
+#define RELEASE_ASSET_NAME "rts-link.upgrade"
 #define RELEASE_RESPONSE_CAPACITY (16 * 1024)
+#define OTA_BUFFER_SIZE (32 * 1024)
 
 static const char *TAG = "firmware_update";
 
@@ -25,6 +29,64 @@ typedef struct {
     size_t capacity;
     size_t length;
 } response_buffer_t;
+
+typedef struct {
+    bool perform_active;
+    int64_t last_data_time_us;
+    size_t bytes_in_perform;
+    size_t total_bytes;
+    int64_t receive_phase_us;
+    int64_t post_receive_phase_us;
+    int64_t no_data_phase_us;
+    unsigned perform_count;
+} ota_diagnostics_t;
+
+static esp_err_t ota_http_event_handler(esp_http_client_event_t *event)
+{
+    ota_diagnostics_t *diagnostics = event->user_data;
+    if (event->event_id == HTTP_EVENT_ON_DATA && diagnostics != NULL &&
+        diagnostics->perform_active && event->data_len > 0) {
+        diagnostics->last_data_time_us = esp_timer_get_time();
+        diagnostics->bytes_in_perform += (size_t)event->data_len;
+    }
+
+    return ESP_OK;
+}
+
+static const char *wifi_power_save_mode_name(wifi_ps_type_t mode)
+{
+    switch (mode) {
+    case WIFI_PS_NONE:
+        return "none";
+    case WIFI_PS_MIN_MODEM:
+        return "min-modem";
+    case WIFI_PS_MAX_MODEM:
+        return "max-modem";
+    default:
+        return "unknown";
+    }
+}
+
+static void log_wifi_link_info(void)
+{
+    wifi_ap_record_t ap_info = {0};
+    esp_err_t err = esp_wifi_sta_get_ap_info(&ap_info);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "cannot read Wi-Fi AP info: %s", esp_err_to_name(err));
+        return;
+    }
+
+    wifi_ps_type_t power_save_mode;
+    err = esp_wifi_get_ps(&power_save_mode);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "cannot read Wi-Fi power-save mode: %s", esp_err_to_name(err));
+        return;
+    }
+
+    ESP_LOGI(TAG, "Wi-Fi link: RSSI=%d dBm, channel=%u, power-save=%s",
+             (int)ap_info.rssi, (unsigned)ap_info.primary,
+             wifi_power_save_mode_name(power_save_mode));
+}
 
 static esp_err_t release_http_event_handler(esp_http_client_event_t *event)
 {
@@ -174,20 +236,30 @@ esp_err_t firmware_update_install(const firmware_release_t *release,
         return ESP_ERR_INVALID_ARG;
     }
 
+    ota_diagnostics_t diagnostics = {0};
     const esp_http_client_config_t http_config = {
         .url = release->download_url,
         .crt_bundle_attach = esp_crt_bundle_attach,
         .timeout_ms = 30000,
-        .buffer_size = 4096,
+        .buffer_size = OTA_BUFFER_SIZE,
+        .buffer_size_tx = 4096,
+        .event_handler = ota_http_event_handler,
+        .user_data = &diagnostics,
     };
     const esp_https_ota_config_t ota_config = {
         .http_config = &http_config,
+        .buffer_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT,
     };
 
+    const int64_t ota_start_us = esp_timer_get_time();
+    int64_t transfer_setup_us = 0;
+    log_wifi_link_info();
     esp_https_ota_handle_t ota_handle = NULL;
     esp_err_t err = esp_https_ota_begin(&ota_config, &ota_handle);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "cannot start OTA: %s", esp_err_to_name(err));
+        ESP_LOGI(TAG, "OTA timing: begin failed after %lld ms",
+                 (long long)((esp_timer_get_time() - ota_start_us) / 1000));
         return err;
     }
 
@@ -201,8 +273,43 @@ esp_err_t firmware_update_install(const firmware_release_t *release,
         err = ESP_ERR_INVALID_VERSION;
     }
 
-    while (err == ESP_OK) {
+    while (err == ESP_OK || err == ESP_ERR_HTTPS_OTA_IN_PROGRESS) {
+        const int64_t perform_start_us = esp_timer_get_time();
+        if (diagnostics.perform_count == 0) {
+            transfer_setup_us = perform_start_us - ota_start_us;
+        }
+        diagnostics.perform_active = true;
+        diagnostics.last_data_time_us = 0;
+        diagnostics.bytes_in_perform = 0;
         err = esp_https_ota_perform(ota_handle);
+        const int64_t perform_end_us = esp_timer_get_time();
+        diagnostics.perform_active = false;
+        diagnostics.perform_count++;
+
+        const int64_t perform_time_us = perform_end_us - perform_start_us;
+        if (diagnostics.bytes_in_perform > 0 &&
+            diagnostics.last_data_time_us >= perform_start_us &&
+            diagnostics.last_data_time_us <= perform_end_us) {
+            const int64_t receive_phase_us =
+                diagnostics.last_data_time_us - perform_start_us;
+            const int64_t post_receive_phase_us =
+                perform_end_us - diagnostics.last_data_time_us;
+            diagnostics.total_bytes += diagnostics.bytes_in_perform;
+            diagnostics.receive_phase_us += receive_phase_us;
+            diagnostics.post_receive_phase_us += post_receive_phase_us;
+            ESP_LOGI(TAG,
+                     "OTA timing chunk: bytes=%u, receive-phase=%lld ms, "
+                     "post-receive=%lld ms, perform=%lld ms",
+                     (unsigned)diagnostics.bytes_in_perform,
+                     (long long)(receive_phase_us / 1000),
+                     (long long)(post_receive_phase_us / 1000),
+                     (long long)(perform_time_us / 1000));
+        } else {
+            diagnostics.no_data_phase_us += perform_time_us;
+            ESP_LOGI(TAG, "OTA timing chunk: no data, perform=%lld ms",
+                     (long long)(perform_time_us / 1000));
+        }
+
         if (err != ESP_ERR_HTTPS_OTA_IN_PROGRESS && err != ESP_OK) {
             break;
         }
@@ -221,6 +328,7 @@ esp_err_t firmware_update_install(const firmware_release_t *release,
         err = ESP_ERR_OTA_VALIDATE_FAILED;
     }
 
+    const int64_t finalize_start_us = esp_timer_get_time();
     if (err == ESP_OK) {
         err = esp_https_ota_finish(ota_handle);
         ota_handle = NULL;
@@ -231,6 +339,20 @@ esp_err_t firmware_update_install(const firmware_release_t *release,
             ESP_LOGE(TAG, "OTA cleanup failed: %s", esp_err_to_name(abort_err));
         }
     }
+
+    const int64_t finalize_time_us = esp_timer_get_time() - finalize_start_us;
+    const int64_t ota_elapsed_us = esp_timer_get_time() - ota_start_us;
+    ESP_LOGI(TAG,
+             "OTA timing summary: setup=%lld ms, received=%u bytes, "
+             "receive-phase=%lld ms, post-receive=%lld ms, no-data=%lld ms, "
+             "finalize=%lld ms, total=%lld ms",
+             (long long)(transfer_setup_us / 1000),
+             (unsigned)diagnostics.total_bytes,
+             (long long)(diagnostics.receive_phase_us / 1000),
+             (long long)(diagnostics.post_receive_phase_us / 1000),
+             (long long)(diagnostics.no_data_phase_us / 1000),
+             (long long)(finalize_time_us / 1000),
+             (long long)(ota_elapsed_us / 1000));
 
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "OTA failed: %s", esp_err_to_name(err));

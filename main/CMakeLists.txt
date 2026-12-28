@@ -69,6 +69,7 @@ idf_component_register(
         fatfs
         esp_https_ota
         app_update
+        heap
         mbedtls
         cjson
     PRIV_REQUIRES

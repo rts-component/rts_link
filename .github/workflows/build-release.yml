@@ -20,16 +20,14 @@ jobs:
           esp_idf_version: v6.1.1
           target: esp32s3
           path: .
-          command: idf.py build && idf.py merge-bin -o rts_link-flash.bin
+          command: idf.py build && idf.py merge-bin -o rts-link.bin
 
       - name: Prepare release assets
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           mkdir release-assets
-          cp build/rts_link-flash.bin release-assets/
-          cp build/rts_link.bin release-assets/
-          cp build/bootloader/bootloader.bin release-assets/
-          cp build/partition_table/partition-table.bin release-assets/
+          cp build/rts-link.bin release-assets/
+          cp build/rts_link.bin release-assets/rts-link.upgrade
 
       - name: Upload release assets
         if: startsWith(github.ref, 'refs/tags/')

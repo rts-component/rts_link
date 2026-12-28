@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
 #include "esp_system.h"
+#include "eez-flow.h"
 #include "firmware_update.h"
 #include "fonts.h"
 #include "images.h"
@@ -41,6 +42,11 @@ static lv_obj_t *s_back_button;
 static firmware_release_t s_release;
 static bool s_has_release;
 static atomic_bool s_task_active = ATOMIC_VAR_INIT(false);
+
+static const char *normalized_version(const char *version)
+{
+    return version[0] == 'v' ? version + 1 : version;
+}
 
 static void set_button_text(lv_obj_t *button, const char *text)
 {
@@ -75,19 +81,20 @@ static void set_check_finished(const firmware_release_t *release, esp_err_t err)
         s_release = *release;
         s_has_release = true;
         const esp_app_desc_t *app = esp_app_get_description();
-        lv_label_set_text_fmt(s_latest_version_label, "可用版本：%s", release->version);
-        if (strcmp(app->version[0] == 'v' ? app->version + 1 : app->version,
-                   release->version[0] == 'v' ? release->version + 1 : release->version) == 0) {
-            lv_label_set_text(s_status_label, "当前版本相同，可重新安装用于测试");
-            set_button_text(s_install_button, "重新安装");
+        const char *current_version = normalized_version(app->version);
+        const char *latest_version = normalized_version(release->version);
+        lv_label_set_text_fmt(s_latest_version_label, "Latest version: v%s", latest_version);
+        if (strcmp(current_version, latest_version) == 0) {
+            lv_label_set_text(s_status_label, "Same version; reinstall to test.");
+            set_button_text(s_install_button, "Reinstall");
         } else {
-            lv_label_set_text(s_status_label, "发现可用固件，可点击升级");
-            set_button_text(s_install_button, "立即升级");
+            lv_label_set_text(s_status_label, "New firmware found. Tap Install.");
+            set_button_text(s_install_button, "Install");
         }
         lv_obj_clear_flag(s_install_button, LV_OBJ_FLAG_HIDDEN);
     } else {
         s_has_release = false;
-        lv_label_set_text(s_status_label, "查询失败，请检查 Wi-Fi 后重试");
+        lv_label_set_text(s_status_label, "Check failed. Verify Wi-Fi and retry.");
         ESP_LOGE(TAG, "firmware check failed: %s", esp_err_to_name(err));
     }
     atomic_store(&s_task_active, false);
@@ -108,9 +115,9 @@ static void update_progress(int bytes_read, int image_size, void *context)
             percent = 100;
         }
         lv_bar_set_value(s_progress_bar, percent, LV_ANIM_OFF);
-        lv_label_set_text_fmt(s_status_label, "正在下载固件：%d%%", percent);
+        lv_label_set_text_fmt(s_status_label, "Downloading: %d%%", percent);
     } else if (bytes_read >= 0) {
-        lv_label_set_text_fmt(s_status_label, "正在下载固件：%d KB",
+        lv_label_set_text_fmt(s_status_label, "Downloaded: %d KB",
                               bytes_read / 1024);
     }
     lvgl_port_unlock();
@@ -129,7 +136,7 @@ static void update_task(void *argument)
         return;
     }
 
-    set_status("正在连接服务器并校验固件...");
+    set_status("Connecting and validating firmware...");
     esp_err_t err = firmware_update_install(&args.release, update_progress, NULL);
     if (err != ESP_OK) {
         if (lvgl_port_lock(0)) {
@@ -137,7 +144,7 @@ static void update_task(void *argument)
             lv_obj_clear_state(s_check_button, LV_STATE_DISABLED);
             lv_obj_clear_state(s_install_button, LV_STATE_DISABLED);
             lv_obj_clear_state(s_back_button, LV_STATE_DISABLED);
-            lv_label_set_text_fmt(s_status_label, "升级失败：%s", esp_err_to_name(err));
+            lv_label_set_text_fmt(s_status_label, "Update failed: %s", esp_err_to_name(err));
             lvgl_port_unlock();
         } else {
             atomic_store(&s_task_active, false);
@@ -149,7 +156,7 @@ static void update_task(void *argument)
 
     if (lvgl_port_lock(0)) {
         lv_bar_set_value(s_progress_bar, 100, LV_ANIM_OFF);
-        lv_label_set_text(s_status_label, "升级成功，设备即将重启...");
+        lv_label_set_text(s_status_label, "Update complete. Restarting...");
         lvgl_port_unlock();
     } else {
         ESP_LOGE(TAG, "cannot acquire LVGL lock before OTA reboot");
@@ -164,17 +171,17 @@ static void start_update_task(update_task_mode_t mode)
         return;
     }
     if (!wifi_station_is_connected()) {
-        lv_label_set_text(s_status_label, "未连接 Wi-Fi，请先配置网络");
+        lv_label_set_text(s_status_label, "No Wi-Fi. Configure Wi-Fi first.");
         return;
     }
     if (mode == UPDATE_TASK_INSTALL && !s_has_release) {
-        lv_label_set_text(s_status_label, "请先查询可用固件");
+        lv_label_set_text(s_status_label, "Check for an update first.");
         return;
     }
 
     update_task_args_t *args = calloc(1, sizeof(*args));
     if (args == NULL) {
-        lv_label_set_text(s_status_label, "内存不足，无法启动操作");
+        lv_label_set_text(s_status_label, "Not enough memory to start.");
         return;
     }
     args->mode = mode;
@@ -190,8 +197,8 @@ static void start_update_task(update_task_mode_t mode)
         lv_bar_set_value(s_progress_bar, 0, LV_ANIM_OFF);
     } else {
         lv_obj_add_flag(s_install_button, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(s_latest_version_label, "可用版本：查询中...");
-        lv_label_set_text(s_status_label, "正在查询 GitHub 最新 Release...");
+        lv_label_set_text(s_latest_version_label, "Latest version: Checking...");
+        lv_label_set_text(s_status_label, "Checking GitHub Releases...");
     }
 
     if (xTaskCreate(update_task, "fw_update", 8192, args, 5, NULL) != pdPASS) {
@@ -200,7 +207,7 @@ static void start_update_task(update_task_mode_t mode)
         lv_obj_clear_state(s_check_button, LV_STATE_DISABLED);
         lv_obj_clear_state(s_install_button, LV_STATE_DISABLED);
         lv_obj_clear_state(s_back_button, LV_STATE_DISABLED);
-        lv_label_set_text(s_status_label, "无法创建升级任务");
+        lv_label_set_text(s_status_label, "Could not start update task.");
         ESP_LOGE(TAG, "cannot create firmware update task");
     }
 }
@@ -235,10 +242,17 @@ static void install_button_clicked(lv_event_t *event)
     start_update_task(UPDATE_TASK_INSTALL);
 }
 
+static void main_entry_deleted(lv_event_t *event)
+{
+    if (lv_event_get_target(event) == s_main_entry) {
+        s_main_entry = NULL;
+    }
+}
+
 static void back_button_clicked(lv_event_t *event)
 {
     (void)event;
-    lv_screen_load(objects.main);
+    eez_flow_set_screen(SCREEN_ID_MAIN, LV_SCR_LOAD_ANIM_NONE, 0, 0);
 }
 
 static void create_update_page(void)
@@ -255,16 +269,17 @@ static void create_update_page(void)
     lv_obj_set_style_pad_all(s_page, 0, LV_PART_MAIN);
     lv_obj_clear_flag(s_page, LV_OBJ_FLAG_SCROLLABLE);
 
-    s_back_button = create_button(s_page, "返回", 8, 8, 56, 32, back_button_clicked);
+    s_back_button = create_button(s_page, "Back", 8, 8, 56, 32, back_button_clicked);
     lv_obj_t *title = lv_label_create(s_page);
-    lv_label_set_text(title, "固件升级");
+    lv_label_set_text(title, "Firmware Update");
     lv_obj_set_style_text_font(title, &ui_font_msyh14, LV_PART_MAIN);
     lv_obj_set_style_text_color(title, lv_color_hex(0x202020), LV_PART_MAIN);
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 15);
 
     const esp_app_desc_t *app = esp_app_get_description();
     char current_version[64];
-    snprintf(current_version, sizeof(current_version), "当前版本：%s", app->version);
+    snprintf(current_version, sizeof(current_version), "Current version: v%s",
+             normalized_version(app->version));
     s_current_version_label = lv_label_create(s_page);
     lv_label_set_text(s_current_version_label, current_version);
     lv_obj_set_style_text_font(s_current_version_label, &ui_font_msyh14, LV_PART_MAIN);
@@ -272,13 +287,13 @@ static void create_update_page(void)
     lv_obj_align(s_current_version_label, LV_ALIGN_TOP_MID, 0, 55);
 
     s_latest_version_label = lv_label_create(s_page);
-    lv_label_set_text(s_latest_version_label, "可用版本：未查询");
+    lv_label_set_text(s_latest_version_label, "Latest version: Not checked");
     lv_obj_set_style_text_font(s_latest_version_label, &ui_font_msyh14, LV_PART_MAIN);
     lv_obj_set_style_text_color(s_latest_version_label, lv_color_hex(0x202020), LV_PART_MAIN);
     lv_obj_align(s_latest_version_label, LV_ALIGN_TOP_MID, 0, 79);
 
     s_status_label = lv_label_create(s_page);
-    lv_label_set_text(s_status_label, "点击“查询新固件”检查 GitHub Release");
+    lv_label_set_text(s_status_label, "Tap Check Updates to query GitHub.");
     lv_obj_set_width(s_status_label, 300);
     lv_label_set_long_mode(s_status_label, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(s_status_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
@@ -292,9 +307,9 @@ static void create_update_page(void)
     lv_bar_set_range(s_progress_bar, 0, 100);
     lv_bar_set_value(s_progress_bar, 0, LV_ANIM_OFF);
 
-    s_check_button = create_button(s_page, "查询新固件", 30, 177, 120, 42,
+    s_check_button = create_button(s_page, "Check Updates", 30, 177, 120, 42,
                                    check_button_clicked);
-    s_install_button = create_button(s_page, "立即升级", 170, 177, 120, 42,
+    s_install_button = create_button(s_page, "Install", 170, 177, 120, 42,
                                      install_button_clicked);
     lv_obj_add_flag(s_install_button, LV_OBJ_FLAG_HIDDEN);
 }
@@ -314,6 +329,7 @@ void firmware_update_add_main_entry(lv_obj_t *main_screen)
     }
 
     s_main_entry = lv_obj_create(main_screen);
+    lv_obj_add_event_cb(s_main_entry, main_entry_deleted, LV_EVENT_DELETE, NULL);
     lv_obj_set_size(s_main_entry, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_pad_all(s_main_entry, 0, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(s_main_entry, LV_OPA_TRANSP, LV_PART_MAIN);
@@ -330,7 +346,7 @@ void firmware_update_add_main_entry(lv_obj_t *main_screen)
     lv_obj_t *icon = lv_image_create(s_main_entry);
     lv_image_set_src(icon, &img_info_64x64);
     lv_obj_t *label = lv_label_create(s_main_entry);
-    lv_label_set_text(label, "固件升级");
+    lv_label_set_text(label, "Firmware");
     lv_obj_set_style_text_font(label, &ui_font_msyh14, LV_PART_MAIN);
     lv_obj_set_style_text_color(label, lv_color_hex(0x000000), LV_PART_MAIN);
 }

@@ -3,4 +3,4 @@
 cmake_minimum_required(VERSION 3.16)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(rts_link VERSION 0.2.0)
+project(rts_link VERSION 0.2.1)
