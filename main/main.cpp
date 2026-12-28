@@ -2,6 +2,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 
 #include "sdcard.h"
 
@@ -40,6 +41,30 @@ void register_board_commands(void *root)
 #if CONFIG_RTS_LINK_SWDHOST_SELFTEST
     swdhost_selftest_register_commands(root);
 #endif
+}
+
+void confirm_running_ota_image()
+{
+    const esp_partition_t *running_partition = esp_ota_get_running_partition();
+    esp_ota_img_states_t state;
+    esp_err_t err = esp_ota_get_state_partition(running_partition, &state);
+    if (err == ESP_ERR_NOT_FOUND) {
+        return;
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "cannot read OTA image state: %s", esp_err_to_name(err));
+        return;
+    }
+    if (state != ESP_OTA_IMG_PENDING_VERIFY) {
+        return;
+    }
+
+    err = esp_ota_mark_app_valid_cancel_rollback();
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "cannot confirm new OTA image: %s", esp_err_to_name(err));
+    } else {
+        ESP_LOGI(kTag, "new OTA image confirmed");
+    }
 }
 
 } // namespace
@@ -91,5 +116,12 @@ extern "C" void app_main(void)
         ESP_LOGW(kTag, "WiFi init failed: %s", esp_err_to_name(wifi_err));
     }
 
-     xTaskCreatePinnedToCore(lvgl_helper_eez_task, TASK_LVGL_EEZ_NAME, TASK_LVGL_EEZ_STACK_SIZE, NULL, TASK_LVGL_EEZ_PRIO, NULL,0);
+    if (xTaskCreatePinnedToCore(lvgl_helper_eez_task, TASK_LVGL_EEZ_NAME,
+                                TASK_LVGL_EEZ_STACK_SIZE, NULL, TASK_LVGL_EEZ_PRIO,
+                                NULL, 0) != pdPASS) {
+        ESP_LOGE(kTag, "cannot create LVGL task");
+        return;
+    }
+
+    confirm_running_ota_image();
 }

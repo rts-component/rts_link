@@ -265,6 +265,12 @@ lvgl_port_unlock();
 
 推送代码或创建 Pull Request 时，GitHub Actions 会使用 ESP-IDF v6.1.1 为 ESP32-S3 编译固件。推送任意 tag 时，编译成功后会自动创建同名 GitHub Release，并附上合并烧录镜像 `rts_link-flash.bin`、应用镜像、bootloader 和分区表。
 
+## 在线固件升级
+
+主界面的“固件升级”入口会查询 GitHub 最新 Release；确认后可升级，或在版本相同时重新安装以便测试。升级使用 HTTPS 下载 Release 中的 `rts_link.bin`，页面显示下载进度，校验通过后自动重启并启动新固件。Wi-Fi 凭据保存在 NVS，重启后会自动连接；新固件首次启动正常后会确认升级，异常重启则由 bootloader 回滚。
+
+OTA 使用双应用分区。首次启用此功能必须通过 USB 完整烧录一次（包含新的分区表和 bootloader）；之后才可在线升级。
+
 ## 脚本控制台（PikaPython + CDC）
 
 固件把 USB 做成复合设备：接口 0/1 是 CMSIS-DAP（WinUSB），接口 2/3 是 CDC-ACM。主机上会多出一个串口（Windows 显示为“USB 串行设备 (COMx)”），打开它就是一个 PikaPython REPL。

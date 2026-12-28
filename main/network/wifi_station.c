@@ -79,14 +79,33 @@ esp_err_t wifi_station_init(void)
         return err;
     }
 
+    err = esp_wifi_set_storage(WIFI_STORAGE_FLASH);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "cannot enable persistent Wi-Fi configuration: %s",
+                 esp_err_to_name(err));
+        return err;
+    }
+
+    err = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "cannot set station mode: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    wifi_config_t stored_config = {0};
+    err = esp_wifi_get_config(WIFI_IF_STA, &stored_config);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "cannot load saved Wi-Fi configuration: %s",
+                 esp_err_to_name(err));
+        return err;
+    }
+    s_has_credentials = stored_config.sta.ssid[0] != '\0';
+
     err = esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
                                               &wifi_event_handler, NULL, NULL);
     if (err == ESP_OK) {
         err = esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
                                                   &wifi_event_handler, NULL, NULL);
-    }
-    if (err == ESP_OK) {
-        err = esp_wifi_set_mode(WIFI_MODE_STA);
     }
     if (err == ESP_OK) {
         err = esp_wifi_start();

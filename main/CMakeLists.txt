@@ -12,6 +12,7 @@ set(app_sources
     "pikapython/pika_flasher_support.cpp"
     "pikapython/pika_fs_support.c"
     "pikapython/pika_support.c"
+    "ota/firmware_update.c"
     "network/wifi_station.c"
     "lvgl_helper.c"
 )
@@ -51,6 +52,7 @@ idf_component_register(
         "driver"
         "ui"
         "actions"
+        "ota"
         ${app_include_dirs}
     REQUIRES
         rts_link
@@ -65,6 +67,10 @@ idf_component_register(
         nvs_flash
         lwip
         fatfs
+        esp_https_ota
+        app_update
+        mbedtls
+        cjson
     PRIV_REQUIRES
         efuse
         esp_driver_sdmmc
